@@ -17,7 +17,7 @@ import {
 
 import API from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
-import ChatBot from "../../components/ChatBot/ChatBot"; // <-- IMPORTED CHATBOT
+import ChatBot from "../../components/ChatBot/ChatBot"; 
 import "./Dashboard.css";
 
 function useCountUp(target, duration = 700) {
@@ -68,7 +68,6 @@ const DEFAULT_CUSTOM_PROBLEM = {
     testCases: [{ input: "", expectedOutput: "", hidden: false }]
 };
 
-// Expanded 100+ Language List with multiple Regional Indian Languages
 const SUPPORTED_TRANSLATION_LANGUAGES = [
     { code: "en", name: "English", native: "English", flag: "🇺🇸" },
     { code: "hi", name: "Hindi", native: "हिन्दी", flag: "🇮🇳" },
@@ -84,105 +83,12 @@ const SUPPORTED_TRANSLATION_LANGUAGES = [
     { code: "pa", name: "Punjabi", native: "ਪੰਜਾਬੀ", flag: "🇮🇳" },
     { code: "as", name: "Assamese", native: "অসমীয়া", flag: "🇮🇳" },
     { code: "bho", name: "Bhojpuri", native: "भोजपुरी", flag: "🇮🇳" },
-    { code: "mai", name: "Maithili", native: "मैथिली", flag: "🇮🇳" },
-    { code: "sd", name: "Sindhi", native: "سنڌي", flag: "🇮🇳" },
-    { code: "ne", name: "Nepali", native: "नेपाली", flag: "🇮🇳" },
-    { code: "sa", name: "Sanskrit", native: "संस्कृतम्", flag: "🇮🇳" },
-    { code: "doi", name: "Dogri", native: "डोगरी", flag: "🇮🇳" },
-    { code: "gom", name: "Konkani", native: "कोंकणी", flag: "🇮🇳" },
-    { code: "mni", name: "Manipuri (Meitei)", native: "ꯃꯤᱛୈꯂꯣꯟ", flag: "🇮🇳" },
-    { code: "lus", name: "Mizo", native: "Mizo ţawng", flag: "🇮🇳" },
     { code: "es", name: "Spanish", native: "Español", flag: "🇪🇸" },
     { code: "fr", name: "French", native: "Français", flag: "🇫🇷" },
     { code: "de", name: "German", native: "Deutsch", flag: "🇩🇪" },
     { code: "zh-CN", name: "Chinese (Simplified)", native: "中文 (简体)", flag: "🇨🇳" },
-    { code: "zh-TW", name: "Chinese (Traditional)", native: "中文 (繁體)", flag: "🇹🇼" },
     { code: "ja", name: "Japanese", native: "日本語", flag: "🇯🇵" },
-    { code: "ko", name: "Korean", native: "한국어", flag: "🇰🇷" },
-    { code: "ar", name: "Arabic", native: "العربية", flag: "🇸🇦" },
-    { code: "ru", name: "Russian", native: "Русский", flag: "🇷🇺" },
-    { code: "pt", name: "Portuguese", native: "Português", flag: "🇵🇹" },
-    { code: "it", name: "Italian", native: "Italiano", flag: "🇮🇹" },
-    { code: "af", name: "Afrikaans", native: "Afrikaans", flag: "🇿🇦" },
-    { code: "sq", name: "Albanian", native: "Shqip", flag: "🇦🇱" },
-    { code: "am", name: "Amharic", native: "አማርኛ", flag: "🇪🇹" },
-    { code: "hy", name: "Armenian", native: "Հայերեն", flag: "🇦🇲" },
-    { code: "az", name: "Azerbaijani", native: "Azərbaycan dili", flag: "🇦🇿" },
-    { code: "eu", name: "Basque", native: "Euskara", flag: "🇪🇸" },
-    { code: "be", name: "Belarusian", native: "Беларуская", flag: "🇧🇾" },
-    { code: "bs", name: "Bosnian", native: "Bosanski", flag: "🇧🇦" },
-    { code: "bg", name: "Bulgarian", native: "Български", flag: "🇧🇬" },
-    { code: "ca", name: "Catalan", native: "Català", flag: "🇪🇸" },
-    { code: "ceb", name: "Cebuano", native: "Cebuano", flag: "🇵🇭" },
-    { code: "ny", name: "Chichewa", native: "Chichewa", flag: "🇲🇼" },
-    { code: "co", name: "Corsican", native: "Corsu", flag: "🇫🇷" },
-    { code: "hr", name: "Croatian", native: "Hrvatski", flag: "🇭🇷" },
-    { code: "cs", name: "Czech", native: "Čeština", flag: "🇨🇿" },
-    { code: "da", name: "Danish", native: "Dansk", flag: "🇩🇰" },
-    { code: "nl", name: "Dutch", native: "Nederlands", flag: "🇳🇱" },
-    { code: "eo", name: "Esperanto", native: "Esperanto", flag: "🌍" },
-    { code: "et", name: "Estonian", native: "Eesti", flag: "🇪🇪" },
-    { code: "tl", name: "Filipino", native: "Filipino", flag: "🇵🇭" },
-    { code: "fi", name: "Finnish", native: "Suomi", flag: "🇫🇮" },
-    { code: "fy", name: "Frisian", native: "Frysk", flag: "🇳🇱" },
-    { code: "gl", name: "Galician", native: "Galego", flag: "🇪🇸" },
-    { code: "ka", name: "Georgian", native: "ქართული", flag: "🇬🇪" },
-    { code: "el", name: "Greek", native: "Ελληνικά", flag: "🇬🇷" },
-    { code: "ht", name: "Haitian Creole", native: "Kreyòl ayisyen", flag: "🇭🇹" },
-    { code: "ha", name: "Hausa", native: "Hausa", flag: "🇳🇬" },
-    { code: "haw", name: "Hawaiian", native: "ʻŌlelo Hawaiʻi", flag: "🇺🇸" },
-    { code: "iw", name: "Hebrew", native: "עברית", flag: "🇮🇱" },
-    { code: "hmn", name: "Hmong", native: "Hmoob", flag: "🇨🇳" },
-    { code: "hu", name: "Hungarian", native: "Magyar", flag: "🇭🇺" },
-    { code: "is", name: "Icelandic", native: "Íslenska", flag: "🇮🇸" },
-    { code: "ig", name: "Igbo", native: "Asụsụ Igbo", flag: "🇳🇬" },
-    { code: "id", name: "Indonesian", native: "Bahasa Indonesia", flag: "🇮🇩" },
-    { code: "ga", name: "Irish", native: "Gaeilge", flag: "🇮🇪" },
-    { code: "jv", name: "Javanese", native: "Basa Jawa", flag: "🇮🇩" },
-    { code: "kk", name: "Kazakh", native: "Қазақ тілі", flag: "🇰🇿" },
-    { code: "km", name: "Khmer", native: "ខ្មែរ", flag: "🇰🇭" },
-    { code: "ku", name: "Kurdish (Kurmanji)", native: "Kurdî", flag: "🇹🇷" },
-    { code: "ky", name: "Kyrgyz", native: "Кыргызча", flag: "🇰🇬" },
-    { code: "lo", name: "Lao", native: "ລາວ", flag: "🇱🇦" },
-    { code: "la", name: "Latin", native: "Latina", flag: "🇻🇦" },
-    { code: "lv", name: "Latvian", native: "Latviešu", flag: "🇱🇻" },
-    { code: "lt", name: "Lithuanian", native: "Lietuvių", flag: "🇱🇹" },
-    { code: "lb", name: "Luxembourgish", native: "Lëtzebuergesch", flag: "🇱🇺" },
-    { code: "mk", name: "Macedonian", native: "Македонски", flag: "🇲🇰" },
-    { code: "mg", name: "Malagasy", native: "Malagasy", flag: "🇲🇬" },
-    { code: "ms", name: "Malay", native: "Bahasa Melayu", flag: "🇲🇾" },
-    { code: "mt", name: "Maltese", native: "Malti", flag: "🇲🇹" },
-    { code: "mi", name: "Maori", native: "Te Reo Māori", flag: "🇳🇿" },
-    { code: "mn", name: "Mongolian", native: "Монгол", flag: "🇲🇳" },
-    { code: "my", name: "Myanmar (Burmese)", native: "မြန်မာ", flag: "🇲🇲" },
-    { code: "no", name: "Norwegian", native: "Norsk", flag: "🇳🇴" },
-    { code: "ps", name: "Pashto", native: "پښتو", flag: "🇦🇫" },
-    { code: "fa", name: "Persian", native: "فارسی", flag: "🇮🇷" },
-    { code: "pl", name: "Polish", native: "Polski", flag: "🇵🇱" },
-    { code: "ro", name: "Romanian", native: "Română", flag: "🇷🇴" },
-    { code: "sm", name: "Samoan", native: "Gagana fa'a Sāmoa", flag: "🇼🇸" },
-    { code: "gd", name: "Scots Gaelic", native: "Gàidhlig", flag: "🏴" },
-    { code: "sr", name: "Serbian", native: "Српски", flag: "🇷🇸" },
-    { code: "st", name: "Sesotho", native: "Sesotho", flag: "🇿🇦" },
-    { code: "sn", name: "Shona", native: "chiShona", flag: "🇿🇼" },
-    { code: "si", name: "Sinhala", native: "සිංဟල", flag: "🇱🇰" },
-    { code: "sk", name: "Slovak", native: "Slovenčina", flag: "🇸🇰" },
-    { code: "sl", name: "Slovenian", native: "Slovenščina", flag: "🇸🇮" },
-    { code: "so", name: "Somali", native: "Soomaali", flag: "🇸🇴" },
-    { code: "su", name: "Sundanese", native: "Basa Sunda", flag: "🇮🇩" },
-    { code: "sw", name: "Swahili", native: "Kiswahili", flag: "🇰🇪" },
-    { code: "sv", name: "Swedish", native: "Svenska", flag: "🇸🇪" },
-    { code: "tg", name: "Tajik", native: "Тоҷикӣ", flag: "🇹🇯" },
-    { code: "th", name: "Thai", native: "ไทย", flag: "🇹🇭" },
-    { code: "tr", name: "Turkish", native: "Türkçe", flag: "🇹🇷" },
-    { code: "uk", name: "Ukrainian", native: "Українська", flag: "🇺🇦" },
-    { code: "uz", name: "Uzbek", native: "Oʻzbek", flag: "🇺🇿" },
-    { code: "vi", name: "Vietnamese", native: "Tiếng Việt", flag: "🇻🇳" },
-    { code: "cy", name: "Welsh", native: "Cymraeg", flag: "🏴" },
-    { code: "xh", name: "Xhosa", native: "isiXhosa", flag: "🇿🇦" },
-    { code: "yi", name: "Yiddish", native: "ייִדיש", flag: "🇮🇱" },
-    { code: "yo", name: "Yoruba", native: "Yorùbá", flag: "🇳🇬" },
-    { code: "zu", name: "Zulu", native: "isiZulu", flag: "🇿🇦" }
+    { code: "ko", name: "Korean", native: "한국어", flag: "🇰🇷" }
 ];
 
 function Dashboard() {
@@ -290,10 +196,7 @@ function Dashboard() {
     const [contestLbSort, setContestLbSort] = useState("SCORE");
     const [contestLbStatusFilter, setContestLbStatusFilter] = useState("ALL");
 
-    // Support ticket thread view
     const [selectedTicket, setSelectedTicket] = useState(null);
-
-    // Send invite feedback state
     const [sendingInvites, setSendingInvites] = useState(false);
 
     const [contestForm, setContestForm] = useState({
@@ -331,15 +234,32 @@ function Dashboard() {
         { type: "EXPERT_1000", title: "CodeXO Grandmaster Centurion", reqCount: 1000, description: "Solve 1000 problems to reach grandmaster status in algorithmic mastery." }
     ];
 
-    const getActiveUserId = () => user?.id || user?.userId || user?.nodeId || 1;
+    // FIX: Safely retrieve the user ID, never falling back to 1.
+    const getActiveUserId = () => {
+        let id = user?.id || user?.userId || user?.nodeId;
+        if (!id) {
+            try {
+                const localUser = JSON.parse(localStorage.getItem("user") || "{}");
+                id = localUser?.id || localUser?.userId;
+            } catch (e) {
+                // ignore parsing error
+            }
+        }
+        return id || null;
+    };
 
     useEffect(() => {
+        const uid = getActiveUserId();
+        if (!uid) return; // Prevent 403 by waiting for auth context
         fetchWorkspaceStats();
         fetchSubmissions();
         fetchProblems(); 
     }, [user]);
 
     useEffect(() => {
+        const uid = getActiveUserId();
+        if (!uid) return; // Prevent 403 by waiting for auth context
+
         if (activeTab === "library") fetchProblems();
         else if (activeTab === "leaderboard") fetchLeaderboard();
         else if (activeTab === "submissions") fetchSubmissions();
@@ -350,7 +270,7 @@ function Dashboard() {
             fetchContests();
             fetchProblems();
         }
-    }, [activeTab]);
+    }, [activeTab, user]);
 
     useEffect(() => {
         if (activeTab === "library") fetchProblems();
@@ -404,9 +324,11 @@ function Dashboard() {
     };
 
     const fetchTickets = async () => {
+        const uid = getActiveUserId();
+        if (!uid) return;
         setLoading(true);
         try {
-            const res = await API.get(`/support/user/${getActiveUserId()}`);
+            const res = await API.get(`/support/user/${uid}`);
             setTickets(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
             console.error("Failed to fetch tickets", err);
@@ -418,18 +340,18 @@ function Dashboard() {
 
     const handleCreateTicketSubmit = async (e) => {
         e.preventDefault();
+        const uid = getActiveUserId();
+        if (!uid) return;
+
         if (!ticketForm.subject.trim() || !ticketForm.description.trim()) {
             setTicketMessage({ type: "error", text: "Subject and description are required." });
             return;
         }
         setSubmittingTicket(true);
         try {
-            const payload = { ...ticketForm, userId: getActiveUserId() };
+            const payload = { ...ticketForm, userId: uid };
             const res = await API.post("/support", payload);
-            
-            // Add the newly created ticket returned from the backend to the top of the UI list
             setTickets([res.data, ...tickets]);
-            
             setTicketMessage({ type: "success", text: "Ticket created successfully! Our team will review it shortly." });
             setTimeout(() => {
                 setShowCreateTicketModal(false);
@@ -444,8 +366,10 @@ function Dashboard() {
     };
 
     const fetchFullUserProfile = async () => {
+        const uid = getActiveUserId();
+        if (!uid) return;
         try {
-            const res = await API.get(`/users/${getActiveUserId()}`);
+            const res = await API.get(`/users/${uid}`);
             if (res.data) {
                 setProfileForm({
                     name: res.data.fullName || res.data.name || "",
@@ -473,10 +397,12 @@ function Dashboard() {
     };
 
     const fetchProblems = async () => {
+        const uid = getActiveUserId();
+        if (!uid) return;
         setLoading(true);
         try {
             const topicParam = selectedTopic && selectedTopic !== "All Topics" ? `&topic=${selectedTopic}` : "";
-            const response = await API.get(`/problems/dashboard?userId=${getActiveUserId()}${topicParam}`);
+            const response = await API.get(`/problems/dashboard?userId=${uid}${topicParam}`);
             setProblems(Array.isArray(response.data) ? response.data : []);
         } catch (err) {
             setProblems([]);
@@ -498,9 +424,11 @@ function Dashboard() {
     };
 
     const fetchSubmissions = async () => {
+        const uid = getActiveUserId();
+        if (!uid) return;
         setSubmissionsError("");
         try {
-            const response = await API.get(`/submissions/user/${getActiveUserId()}`);
+            const response = await API.get(`/submissions/user/${uid}`);
             if (!Array.isArray(response.data)) {
                 setSubmissions([]);
                 setSubmissionsError("Failed to load submission history.");
@@ -514,8 +442,10 @@ function Dashboard() {
     };
 
     const fetchWorkspaceStats = async () => {
+        const uid = getActiveUserId();
+        if (!uid) return;
         try {
-            const response = await API.get(`/dashboard/stats?userId=${getActiveUserId()}`);
+            const response = await API.get(`/dashboard/stats?userId=${uid}`);
             setStats(response.data);
         } catch (err) {
             console.error("Failed to load user statistics.");
@@ -535,9 +465,11 @@ function Dashboard() {
     };
 
     const fetchContests = async () => {
+        const uid = getActiveUserId();
+        if (!uid) return;
         setLoading(true);
         try {
-            const response = await API.get(`/contests?userId=${getActiveUserId()}`);
+            const response = await API.get(`/contests?userId=${uid}`);
             setContests(Array.isArray(response.data) ? response.data : []);
         } catch (err) {
             setContests([]);
@@ -652,12 +584,14 @@ function Dashboard() {
     };
 
     const handleInspectContest = async (contest) => {
+        const uid = getActiveUserId();
+        if (!uid) return;
         setInspectedContest(contest);
         setContestLbSearch("");
         setContestLbSort("SCORE");
         setContestLbStatusFilter("ALL");
         try {
-            const detailRes = await API.get(`/contests/${contest.id}?userId=${getActiveUserId()}`);
+            const detailRes = await API.get(`/contests/${contest.id}?userId=${uid}`);
             setInspectedContest(detailRes.data);
 
             try {
@@ -805,11 +739,13 @@ function Dashboard() {
 
     const handleCreateContestSubmit = async (e) => {
         e.preventDefault();
+        const uid = getActiveUserId();
+        if (!uid) return;
         setLoading(true);
         try {
             const payload = {
                 ...contestForm,
-                hostUserId: getActiveUserId(),
+                hostUserId: uid,
                 durationMinutes: Number(contestForm.durationMinutes) || 60,
                 invitedEmailsList: contestForm.invitedEmailsList
             };
@@ -852,6 +788,8 @@ function Dashboard() {
 
     const handleProfileUpdate = async (e) => {
         e.preventDefault();
+        const uid = getActiveUserId();
+        if (!uid) return;
 
         if (profileForm.password && profileForm.password !== profileForm.confirmPassword) {
             setProfileMessage({ type: "error", text: "New password and confirmation do not match." });
@@ -863,7 +801,7 @@ function Dashboard() {
         setProfileMessage({ type: "", text: "" });
         try {
             const { confirmPassword, ...payload } = profileForm;
-            await API.put(`/users/${getActiveUserId()}`, payload);
+            await API.put(`/users/${uid}`, payload);
             setProfileMessage({ type: "success", text: "Your settings have been saved." });
             setShowPassword(false);
             setShowConfirmPassword(false);
@@ -943,7 +881,6 @@ function Dashboard() {
 
     const maxCategoryCount = Math.max(solvedCategories.EASY, solvedCategories.MEDIUM, solvedCategories.HARD, 1);
 
-    // Support Filter Logic
     const filteredTickets = useMemo(() => {
         return tickets.filter((tkt) => {
             const matchesSearch = tkt.subject?.toLowerCase().includes(supportSearch.toLowerCase()) || tkt.id?.toLowerCase().includes(supportSearch.toLowerCase());
@@ -952,7 +889,6 @@ function Dashboard() {
         });
     }, [tickets, supportSearch, supportFilter]);
 
-    // Enhanced Submissions Filter logic matching Leaderboard structure
     const filteredSubmissions = useMemo(() => {
         return submissions.filter((sub) => {
             const matchesSearch = sub.problemTitle?.toLowerCase().includes(submissionSearch.toLowerCase()) || sub.problemId?.toString().includes(submissionSearch);
@@ -1060,8 +996,9 @@ function Dashboard() {
     }, [contestLeaderboard, contestLbSearch, contestLbSort, contestLbStatusFilter]);
 
     const filteredContests = useMemo(() => {
+        const uid = getActiveUserId();
         return contests.filter((c) => {
-            if (contestFilter === "HOSTED") return c.hostUserId === getActiveUserId();
+            if (contestFilter === "HOSTED") return c.hostUserId === uid;
             if (contestFilter === "INVITED") return c.isPrivate && c.invitedEmails?.includes(profileForm.email);
             if (contestFilter === "LIVE") {
                 const now = new Date();
@@ -1071,7 +1008,6 @@ function Dashboard() {
         });
     }, [contests, contestFilter, profileForm.email]);
     
-    // Language Search Filter for Settings Tab
     const filteredLanguagesList = useMemo(() => {
         if (!languageSearch.trim()) return SUPPORTED_TRANSLATION_LANGUAGES;
         const lowerSearch = languageSearch.trim().toLowerCase();
@@ -1082,7 +1018,8 @@ function Dashboard() {
     }, [languageSearch]);
 
     const activeUserStanding = useMemo(() => {
-        return leaderboard.find(r => r.userId === getActiveUserId());
+        const uid = getActiveUserId();
+        return leaderboard.find(r => r.userId === uid);
     }, [leaderboard]);
 
     const visualRank = activeUserStanding?.currentRank || "—";
@@ -2103,9 +2040,6 @@ function Dashboard() {
                                         </button>
                                     )}
                                 </div>
-                                <button type="button" className="hq-submit-btn flex-cell-center font-bold" onClick={downloadGlobalCSV}>
-                                    <Printer size={13} className="inline-spacer" /> CSV
-                                </button>
                             </div>
                         </div>
 

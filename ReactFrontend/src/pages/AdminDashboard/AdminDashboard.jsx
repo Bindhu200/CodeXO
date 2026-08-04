@@ -186,7 +186,19 @@ function AdminDashboard() {
     const [selectedTicketIds, setSelectedTicketIds] = useState(new Set());
     const [isBulkDeleteTicketModalOpen, setIsBulkDeleteTicketModalOpen] = useState(false);
 
-    const getActiveUserId = () => user?.id || user?.userId || user?.nodeId || 2;
+    // Robust user resolution without dangerous fallback IDs that trigger 403s
+    const getActiveUserId = () => {
+        let id = user?.id || user?.userId || user?.nodeId;
+        if (!id) {
+            try {
+                const localUser = JSON.parse(localStorage.getItem("user") || "{}");
+                id = localUser?.id || localUser?.userId;
+            } catch (e) {
+                // ignore parsing failures
+            }
+        }
+        return id || null;
+    };
 
     useEffect(() => {
         fetchTabSpecificData();
@@ -242,23 +254,17 @@ function AdminDashboard() {
             } else if (activeTab === "manage" || activeTab === "testcases" || activeTab === "contests" || activeTab === "create") {
                 let fetchedProblems = [];
                 try {
-                    const probRes = await API.get(`/problems/dashboard?userId=${getActiveUserId()}`);
-                    fetchedProblems = Array.isArray(probRes.data) ? probRes.data : [];
+                    const adminProbRes = await API.get("/admin/problems");
+                    fetchedProblems = Array.isArray(adminProbRes.data) ? adminProbRes.data : [];
                 } catch (e) {
-                    console.warn("Primary problem fetch failed, trying admin fallback...", e);
-                }
-
-                if (fetchedProblems.length === 0) {
                     try {
-                        const adminProbRes = await API.get("/admin/problems");
-                        fetchedProblems = Array.isArray(adminProbRes.data) ? adminProbRes.data : [];
-                    } catch (e) {
-                        try {
-                            const allProbRes = await API.get("/problems/all");
-                            fetchedProblems = Array.isArray(allProbRes.data) ? allProbRes.data : [];
-                        } catch (err) {
-                            console.error("All problem endpoints failed", err);
+                        const uid = getActiveUserId();
+                        if (uid) {
+                            const probRes = await API.get(`/problems/dashboard?userId=${uid}`);
+                            fetchedProblems = Array.isArray(probRes.data) ? probRes.data : [];
                         }
+                    } catch (err) {
+                        console.error("All problem endpoints failed", err);
                     }
                 }
                 setProblems(fetchedProblems);
@@ -278,7 +284,7 @@ function AdminDashboard() {
                     setTickets(Array.isArray(tktRes.data) ? tktRes.data : []);
                 } catch (err) {
                     setTickets([]);
-                    setStatusMsg({ type: "error", text: "Failed to fetch support tickets. Ensure backend is running." });
+                    setStatusMsg({ type: "error", text: "Failed to fetch support tickets. Ensure backend routes are accessible." });
                 }
             }
         } catch (error) {
@@ -323,7 +329,6 @@ function AdminDashboard() {
             const count = res?.data?.resent ?? 0;
             setStatusMsg({ type: "success", text: `Invitation email${count === 1 ? "" : "s"} sent to ${count} candidate${count === 1 ? "" : "s"}.` });
             
-            // Refresh inspection view to pull updated email delivery statuses
             if (inspectedContest && inspectedContest.id === contestId) {
                 handleInspectContest({ id: contestId });
             }
@@ -556,9 +561,10 @@ function AdminDashboard() {
         setLoading(true);
         setStatusMsg({ type: "", text: "" });
 
+        const uid = getActiveUserId();
         const payload = {
             ...contestForm,
-            hostUserId: getActiveUserId(),
+            hostUserId: uid,
             durationMinutes: Number(contestForm.durationMinutes) || 60,
             invitedEmailsList: contestForm.invitedEmailsList
         };
@@ -591,7 +597,7 @@ function AdminDashboard() {
                 fullContestData = res.data;
             }
         } catch (err) {
-            console.warn("Could not fetch extended assessment details, falling back to list item data", err);
+            console.warn("Could not fetch extended assessment details", err);
         }
 
         setContestForm({
@@ -723,7 +729,6 @@ function AdminDashboard() {
         }
     };
 
-    // Support Action Handlers
     const confirmBulkDeleteTickets = async () => {
         setBulkDeleting(true);
         setStatusMsg({ type: "", text: "" });
@@ -1607,7 +1612,6 @@ function AdminDashboard() {
                                     </div>
                                 </div>
                                 
-                                {/* Email Delivery Status Tracker (Visible to Admin in Private Contests) */}
                                 {inspectedContest.isPrivate && inspectedContest.invitedCandidatesDetails && inspectedContest.invitedCandidatesDetails.length > 0 && (
                                     <div className="invite-status-section" style={{ marginTop: '24px', backgroundColor: '#fafafa', padding: '16px', borderRadius: '8px', border: '1px solid #e4e4e7' }}>
                                         <h4 className="font-bold mb-3 flex-cell-center gap-2"><Mail size={15}/> Email Delivery Status</h4>
@@ -1673,8 +1677,7 @@ function AdminDashboard() {
                                 )}
 
                                 <div className="hq-table-card">
-                                    {/* Admin ALWAYS sees the Proctoring Column */}
-                                    <div className="hq-table-header layout-grid-contest-lb-host">
+                                    <div className="hq-table-header layout-grid-admin-contest-lb">
                                         <div className="cell-aligned">Rank</div>
                                         <div className="cell-aligned">Candidate</div>
                                         <div className="cell-aligned">Solved</div>
@@ -1687,7 +1690,7 @@ function AdminDashboard() {
                                         {filteredContestLb.map((lb, idx) => {
                                             const isTopThree = idx < 3 && contestLbSort === "SCORE" && contestLbStatusFilter === "ALL" && !contestLbSearch;
                                             return (
-                                                <div key={lb.userId || idx} className="hq-table-row layout-grid-contest-lb-host row-animate-in" style={{ "--row-index": idx }}>
+                                                <div key={lb.userId || idx} className="hq-table-row layout-grid-admin-contest-lb row-animate-in" style={{ "--row-index": idx }}>
                                                     <div className="cell-aligned font-bold">
                                                         {isTopThree ? <span className={`hq-rank-disc rank-${idx === 0 ? "gold" : idx === 1 ? "silver" : "bronze"}`}><Medal size={12} /></span> : <span className="rank-std">#{lb.rank || idx + 1}</span>}
                                                     </div>
@@ -3151,7 +3154,6 @@ function AdminDashboard() {
                                     <p>{selectedTicket.description}</p>
                                 </div>
 
-                                {/* Show existing admin response as a bubble if it exists AND the ticket is closed/resolved */}
                                 {(selectedTicket.status === "RESOLVED" || selectedTicket.status === "CLOSED") && selectedTicket.adminResponse && (
                                     <div className="ticket-msg-bubble support-bubble">
                                         <div className="ticket-msg-header">
@@ -3169,7 +3171,6 @@ function AdminDashboard() {
                                 )}
                             </div>
 
-                            {/* Admin Action Box for Response & Status Update */}
                             <div className="ticket-message-box" style={{ marginTop: '8px', backgroundColor: '#ffffff', padding: '20px', border: '1px solid #e4e4e7', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}>
                                 <h4 className="settings-sub-heading" style={{ marginBottom: '16px' }}>Manage Ticket Resolution</h4>
                                 
@@ -3394,7 +3395,6 @@ function AdminDashboard() {
                     </div>
                 </div>
             )}
-
         </div>
     );
 }

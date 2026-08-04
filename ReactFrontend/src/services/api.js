@@ -9,6 +9,32 @@ const API = axios.create({
   },
 });
 
+API.interceptors.request.use(
+  (config) => {
+
+    const userStr = localStorage.getItem("user");
+    
+    if (userStr) {
+      try {
+
+        const userObj = JSON.parse(userStr);
+       
+        const token = userObj.token || userObj.jwt || userObj.accessToken;
+        
+        if (token) {
+          config.headers.Authorization = `Bearer ${token}`;
+        }
+      } catch (e) {
+        config.headers.Authorization = `Bearer ${userStr}`;
+      }
+    }
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
 API.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -17,7 +43,8 @@ API.interceptors.response.use(
     }
 
     if (error.response && error.response.status === 401) {
-      localStorage.removeItem("user"); 
+      localStorage.removeItem("user");
+      localStorage.removeItem("token"); 
       if (window.location.pathname !== "/login") {
         window.location.href = "/login";
       }
@@ -32,7 +59,7 @@ export const registerUser = (userData) => API.post("/auth/register", userData);
 export const googleLoginUser = (idToken) => API.post("/auth/google", { idToken });
 export const forgotPassword = (email) => API.post("/auth/forgot-password", { email });
 export const resetPassword = (payload) => API.post("/auth/reset-password", payload);
-export const logoutUser = () => API.post("/auth/logout"); // FIX: Call this on logout to clear the cookie
+export const logoutUser = () => API.post("/auth/logout"); 
 
 // Public Endpoints
 export const fetchLandingStats = async () => {

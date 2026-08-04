@@ -71,78 +71,9 @@ public class AdminController {
         return ResponseEntity.ok(metrics);
     }
 
-    @GetMapping("/leaderboard")
-    public ResponseEntity<List<LeaderboardEntryDto>> getPlatformLeaderboard(
-            @RequestParam(defaultValue = "SOLVED") String sortBy) {
-        List<User> users = userRepository.findAll().stream()
-                .filter(u -> u.getRole() != null
-                        && (u.getRole() == Role.USER || "USER".equalsIgnoreCase(u.getRole().name())
-                        || "ROLE_USER".equalsIgnoreCase(u.getRole().name())))
-                .toList();
-
-        List<LeaderboardEntryDto> leaderboard = new ArrayList<>();
-
-        for (User u : users) {
-            List<Submission> userSubmissions = submissionRepository.findByUserId(u.getId());
-            if (userSubmissions == null) {
-                userSubmissions = Collections.emptyList();
-            }
-
-            long totalSubmissions = userSubmissions.size();
-            long solvedCount = userSubmissions.stream()
-                    .filter(s -> s.getStatus() != null && ("ACCEPTED".equalsIgnoreCase(s.getStatus().name())
-                            || s.getStatus() == SubmissionStatus.ACCEPTED))
-                    .map(s -> s.getProblem() != null ? s.getProblem().getId() : null)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .count();
-
-            long totalAcceptedSubmissions = userSubmissions.stream()
-                    .filter(s -> s.getStatus() != null && ("ACCEPTED".equalsIgnoreCase(s.getStatus().name())
-                            || s.getStatus() == SubmissionStatus.ACCEPTED))
-                    .count();
-
-            double acceptanceRate = totalSubmissions == 0 ? 0.0
-                    : ((double) totalAcceptedSubmissions / totalSubmissions) * 100.0;
-
-            double totalScore = (solvedCount * 100.0) + acceptanceRate;
-
-            LeaderboardEntryDto entry = new LeaderboardEntryDto();
-            entry.setId(u.getId());
-            entry.setUserId(u.getId());
-            entry.setUsername(u.getUsername());
-            entry.setProblemsSolved((int) solvedCount);
-            entry.setAcceptanceRate(acceptanceRate);
-            entry.setTotalScore(totalScore);
-            entry.setUpdatedAt(LocalDateTime.now());
-
-            leaderboard.add(entry);
-        }
-
-        switch (sortBy.toUpperCase()) {
-            case "ACCURACY":
-                leaderboard.sort(
-                        Comparator.comparingDouble(LeaderboardEntryDto::getAcceptanceRate)
-                                .reversed()
-                                .thenComparing(Comparator.comparingInt(LeaderboardEntryDto::getProblemsSolved).reversed())
-                                .thenComparing(Comparator.comparingDouble(LeaderboardEntryDto::getTotalScore).reversed()));
-                break;
-
-            case "SOLVED":
-            default:
-                leaderboard.sort(
-                        Comparator.comparingInt(LeaderboardEntryDto::getProblemsSolved)
-                                .reversed()
-                                .thenComparing(Comparator.comparingDouble(LeaderboardEntryDto::getAcceptanceRate).reversed())
-                                .thenComparing(Comparator.comparingDouble(LeaderboardEntryDto::getTotalScore).reversed()));
-                break;
-        }
-
-        for (int i = 0; i < leaderboard.size(); i++) {
-            leaderboard.get(i).setCurrentRank(i + 1);
-        }
-
-        return ResponseEntity.ok(leaderboard);
+    @GetMapping("/problems")
+    public ResponseEntity<List<Problem>> getAllAdminProblems() {
+        return ResponseEntity.ok(problemRepository.findAll());
     }
 
     @GetMapping("/users")
@@ -160,7 +91,7 @@ public class AdminController {
     @Transactional
     public ResponseEntity<?> deleteUserStandard(@PathVariable Long id) {
         userService.deleteUser(id);
-        return ResponseEntity.ok("User registration profile removed from system context.");
+        return ResponseEntity.ok("User profile removed from system context.");
     }
 
     @PostMapping("/problems")

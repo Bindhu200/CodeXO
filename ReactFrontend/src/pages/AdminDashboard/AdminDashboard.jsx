@@ -1,0 +1,3418 @@
+import { useState, useEffect, useRef, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import API from "../../services/api";
+import "./AdminDashboard.css";
+import "../Dashboard/Dashboard.css"; // Crucial to inherit the flawless Assessment UI
+import { useAuth } from "../../context/AuthContext";
+import {
+    Edit3, Trash2, UserX, BarChart3, PlusCircle, FolderCode, Users, LogOut,
+    Award, Clock, CheckCircle2, ShieldAlert, Medal, X, Search, Cpu, Inbox,
+    User, Database, Trophy, Download, Filter, ArrowUp, ArrowDown, ArrowUpDown,
+    Copy, Check, Code2, FileCode2, Coffee, Braces, Calendar, ExternalLink,
+    RefreshCw, HardDrive, BookOpen, Globe, Plus, Lock,
+    Flame, ChevronLeft, ChevronRight, CheckSquare, Square, FolderPlus, Eye, Play,
+    FileText, Printer, GraduationCap, Github, Linkedin, Mail, Send, ClipboardList,
+    IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge
+} from "lucide-react";
+
+function useCountUp(target, duration = 700) {
+    const [value, setValue] = useState(0);
+    const frameRef = useRef(null);
+
+    useEffect(() => {
+        const numericTarget = typeof target === "number" && !Number.isNaN(target) ? target : 0;
+        const startValue = value;
+        const startTime = performance.now();
+
+        function step(now) {
+            const progress = Math.min((now - startTime) / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            setValue(Math.round(startValue + (numericTarget - startValue) * eased));
+            if (progress < 1) frameRef.current = requestAnimationFrame(step);
+        }
+
+        frameRef.current = requestAnimationFrame(step);
+        return () => frameRef.current && cancelAnimationFrame(frameRef.current);
+    }, [target, duration]);
+
+    return value;
+}
+
+const CODE_TABS = [
+    { key: "starterCodeJava", label: "Java", icon: Coffee },
+    { key: "starterCodeCpp", label: "C++", icon: FileCode2 },
+    { key: "starterCodePython", label: "Python", icon: Code2 },
+    { key: "starterCodeJavaScript", label: "JavaScript", icon: Braces }
+];
+
+const DEFAULT_CUSTOM_PROBLEM = {
+    title: "", description: "", difficulty: "EASY", topic: "Algorithms", totalPoints: 10,
+    constraints: "",
+    starterCodeJava: `public class Solution {\n    public static void main(String[] args) {\n        \n    }\n}`,
+    starterCodeCpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    return 0;\n}`,
+    starterCodePython: `def main():\n    pass\n\nif __name__ == "__main__":\n    main()`,
+    starterCodeJavaScript: `function main() {\n    \n}\n\nmain();`,
+    allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
+    testCases: [{ input: "", expectedOutput: "", hidden: false }]
+};
+
+function downloadCSV(filename, headers, rows) {
+    const escapeCell = (val) => `"${(val ?? "").toString().replace(/"/g, '""')}"`;
+    const csvBody = rows.map((row) => headers.map((h) => escapeCell(row[h.key])).join(",")).join("\n");
+    const csv = [headers.map((h) => escapeCell(h.label)).join(","), csvBody].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+function AdminDashboard() {
+    const { logout, user } = useAuth();
+    const navigate = useNavigate();
+
+    const [metrics, setMetrics] = useState({ totalProblems: 0, activeUsers: 0, easyCount: 0, mediumCount: 0, hardCount: 0 });
+    const [problems, setProblems] = useState([]);
+    const [users, setUsers] = useState([]);
+    const [leaderboard, setLeaderboard] = useState([]);
+    const [leaderboardSort, setLeaderboardSort] = useState("SOLVED");
+    const [leaderboardLangFilter, setLeaderboardLangFilter] = useState("ALL");
+    const [activeTab, setActiveTab] = useState("metrics");
+    const [editingId, setEditingId] = useState(null);
+    const [loading, setLoading] = useState(false);
+
+    const [certificates, setCertificates] = useState([]);
+    const [certSearch, setCertSearch] = useState("");
+    const [certSortKey, setCertSortKey] = useState("issuedAt");
+    const [certSortDir, setCertSortDir] = useState("desc");
+    const [selectedCertModal, setSelectedCertModal] = useState(null);
+
+    const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+    const [selectedUser, setSelectedUser] = useState({
+        id: "", name: "", username: "", email: "", phone: "", gender: "", birthDate: "",
+        bio: "", githubUrl: "", linkedinUrl: "", portfolioUrl: "", preferredLanguage: "JAVA",
+        location: "", institution: "", degree: "", graduationYear: "", skills: ""
+    });
+
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [userToDelete, setUserToDelete] = useState(null);
+    const [isDeleteProblemModalOpen, setIsDeleteProblemModalOpen] = useState(false);
+    const [problemToDelete, setProblemToDelete] = useState(null);
+    const [isBulkDeleteProblemModalOpen, setIsBulkDeleteProblemModalOpen] = useState(false);
+    const [isBulkDeleteUserModalOpen, setIsBulkDeleteUserModalOpen] = useState(false);
+    const [bulkDeleting, setBulkDeleting] = useState(false);
+
+    const [selectedProblemIds, setSelectedProblemIds] = useState(new Set());
+    const [selectedUserIds, setSelectedUserIds] = useState(new Set());
+
+    const [problemSearch, setProblemSearch] = useState("");
+    const [userSearch, setUserSearch] = useState("");
+    const [difficultyFilter, setDifficultyFilter] = useState("ALL");
+
+    const [problemSortKey, setProblemSortKey] = useState(null);
+    const [problemSortDir, setProblemSortDir] = useState("asc");
+    const [userSortKey, setUserSortKey] = useState(null);
+    const [userSortDir, setUserSortDir] = useState("asc");
+    const [copiedId, setCopiedId] = useState(null);
+
+    const [activeCodeTab, setActiveCodeTab] = useState("starterCodeJava");
+
+    const [formData, setFormData] = useState({
+        title: "", description: "", difficulty: "EASY", topic: "Algorithms", acceptanceRate: 0.0,
+        starterCodeJava: `public class Solution {\n    public static void main(String[] args) {\n        \n    }\n}`,
+        starterCodeCpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    return 0;\n}`,
+        starterCodePython: `def main():\n    pass\n\nif __name__ == "__main__":\n    main()`,
+        starterCodeJavaScript: `function main() {\n    \n}\n\nmain();`,
+        constraints: "", inputFormat: "", outputFormat: "", sampleInput: "", sampleOutput: "",
+        timeLimit: 2.0, memoryLimit: 256.0,
+        editorial: "", hint: ""
+    });
+
+    const [targetProblemId, setTargetProblemId] = useState("");
+    const [testCaseData, setTestCaseData] = useState({
+        input: "", expectedOutput: "", hidden: false, timeLimit: 2000
+    });
+    const [sessionTestCases, setSessionTestCases] = useState([]);
+
+    const [statusMsg, setStatusMsg] = useState({ type: "", text: "" });
+
+    // --- Assessments (Contests) State ---
+    const [contests, setContests] = useState([]);
+    const [contestSearch, setContestSearch] = useState("");
+    const [contestFilter, setContestFilter] = useState("ALL");
+    const [showCreateContestModal, setShowCreateContestModal] = useState(false);
+    const [editingContestId, setEditingContestId] = useState(null);
+    const [wizardStep, setWizardStep] = useState(1);
+    const [isDeleteContestModalOpen, setIsDeleteContestModalOpen] = useState(false);
+    const [contestToDelete, setContestToDelete] = useState(null);
+    const [problemMode, setProblemMode] = useState("LIBRARY");
+
+    const [inspectedContest, setInspectedContest] = useState(null);
+    const [contestLeaderboard, setContestLeaderboard] = useState([]);
+    const [contestLbSearch, setContestLbSearch] = useState("");
+    const [contestLbSort, setContestLbSort] = useState("SCORE");
+    const [contestLbStatusFilter, setContestLbStatusFilter] = useState("ALL");
+    const [sendingInvites, setSendingInvites] = useState(false);
+
+    const [emailDraft, setEmailDraft] = useState("");
+    const [emailDraftError, setEmailDraftError] = useState("");
+
+    const [contestForm, setContestForm] = useState({
+        title: "", description: "", startTime: "", endTime: "", durationMinutes: 60, isPrivate: false,
+        allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
+        selectedProblemIds: [], customProblems: [], invitedEmailsList: []
+    });
+
+    const [newCustomProblem, setNewCustomProblem] = useState(DEFAULT_CUSTOM_PROBLEM);
+    const [activeCustomCodeTab, setActiveCustomCodeTab] = useState("starterCodeJava");
+
+    // Support Helpdesk Feature State
+    const [tickets, setTickets] = useState([]);
+    const [ticketSearch, setTicketSearch] = useState("");
+    const [ticketFilter, setTicketFilter] = useState("ALL");
+    
+    // Support Ticket Specific States
+    const [selectedTicket, setSelectedTicket] = useState(null);
+    const [adminReplyText, setAdminReplyText] = useState("");
+    const [editTicketStatus, setEditTicketStatus] = useState("OPEN");
+    const [updatingTicket, setUpdatingTicket] = useState(false);
+
+    const [isDeleteTicketModalOpen, setIsDeleteTicketModalOpen] = useState(false);
+    const [ticketToDelete, setTicketToDelete] = useState(null);
+    const [selectedTicketIds, setSelectedTicketIds] = useState(new Set());
+    const [isBulkDeleteTicketModalOpen, setIsBulkDeleteTicketModalOpen] = useState(false);
+
+    const getActiveUserId = () => user?.id || user?.userId || user?.nodeId || 2;
+
+    useEffect(() => {
+        fetchTabSpecificData();
+    }, [activeTab, leaderboardSort]);
+
+    useEffect(() => {
+        setSelectedProblemIds(new Set());
+        setSelectedUserIds(new Set());
+        setSelectedTicketIds(new Set());
+        setProblemSearch("");
+        setUserSearch("");
+        setCertSearch("");
+        setContestSearch("");
+        setTicketSearch("");
+        setDifficultyFilter("ALL");
+        setTicketFilter("ALL");
+    }, [activeTab]);
+
+    useEffect(() => {
+        if (!statusMsg.text) return;
+        const timer = setTimeout(() => setStatusMsg({ type: "", text: "" }), 5000);
+        return () => clearTimeout(timer);
+    }, [statusMsg]);
+
+    useEffect(() => {
+        const handleEscape = (e) => {
+            if (e.key !== "Escape") return;
+            setIsUserModalOpen(false);
+            setIsDeleteModalOpen(false);
+            setIsDeleteProblemModalOpen(false);
+            setIsBulkDeleteProblemModalOpen(false);
+            setIsBulkDeleteUserModalOpen(false);
+            setIsBulkDeleteTicketModalOpen(false);
+            setSelectedCertModal(null);
+            setShowCreateContestModal(false);
+            setIsDeleteContestModalOpen(false);
+            setInspectedContest(null);
+            setSelectedTicket(null);
+            setIsDeleteTicketModalOpen(false);
+        };
+        window.addEventListener("keydown", handleEscape);
+        return () => window.removeEventListener("keydown", handleEscape);
+    }, []);
+
+    const fetchTabSpecificData = async () => {
+        setLoading(true);
+        try {
+            if (activeTab === "metrics") {
+                const metRes = await API.get("/admin/metrics");
+                setMetrics(metRes.data || { totalProblems: 0, activeUsers: 0, easyCount: 0, mediumCount: 0, hardCount: 0 });
+                const leadRes = await API.get(`/leaderboard?sortBy=${leaderboardSort}`);
+                setLeaderboard(Array.isArray(leadRes.data) ? leadRes.data : []);
+            } else if (activeTab === "manage" || activeTab === "testcases" || activeTab === "contests" || activeTab === "create") {
+                let fetchedProblems = [];
+                try {
+                    const probRes = await API.get(`/problems/dashboard?userId=${getActiveUserId()}`);
+                    fetchedProblems = Array.isArray(probRes.data) ? probRes.data : [];
+                } catch (e) {
+                    console.warn("Primary problem fetch failed, trying admin fallback...", e);
+                }
+
+                if (fetchedProblems.length === 0) {
+                    try {
+                        const adminProbRes = await API.get("/admin/problems");
+                        fetchedProblems = Array.isArray(adminProbRes.data) ? adminProbRes.data : [];
+                    } catch (e) {
+                        try {
+                            const allProbRes = await API.get("/problems/all");
+                            fetchedProblems = Array.isArray(allProbRes.data) ? allProbRes.data : [];
+                        } catch (err) {
+                            console.error("All problem endpoints failed", err);
+                        }
+                    }
+                }
+                setProblems(fetchedProblems);
+
+                if (activeTab === "contests") {
+                    fetchAdminContests();
+                }
+            } else if (activeTab === "users") {
+                const userRes = await API.get("/admin/users");
+                setUsers(Array.isArray(userRes.data) ? userRes.data : []);
+            } else if (activeTab === "certificates") {
+                const certRes = await API.get("/certificates/admin/all");
+                setCertificates(Array.isArray(certRes.data) ? certRes.data : []);
+            } else if (activeTab === "support") {
+                try {
+                    const tktRes = await API.get("/support/admin/all");
+                    setTickets(Array.isArray(tktRes.data) ? tktRes.data : []);
+                } catch (err) {
+                    setTickets([]);
+                    setStatusMsg({ type: "error", text: "Failed to fetch support tickets. Ensure backend is running." });
+                }
+            }
+        } catch (error) {
+            console.error("Error syncing administrative dataset:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchAdminContests = async () => {
+        try {
+            const res = await API.get("/contests");
+            setContests(Array.isArray(res.data) ? res.data : []);
+        } catch (err) {
+            setContests([]);
+        }
+    };
+
+    const handleInspectContest = async (contest) => {
+        setInspectedContest(contest);
+        setContestLbSearch("");
+        try {
+            const detailRes = await API.get(`/contests/${contest.id}`);
+            setInspectedContest(detailRes.data);
+
+            try {
+                const lbRes = await API.get(`/contests/${contest.id}/leaderboard`);
+                setContestLeaderboard(Array.isArray(lbRes.data) ? lbRes.data : []);
+            } catch {
+                setContestLeaderboard([]);
+            }
+        } catch (err) {
+            console.error("Failed to fetch assessment detail:", err);
+        }
+    };
+
+    const handleSendInvites = async (contestId) => {
+        if (!contestId) return;
+        setSendingInvites(true);
+        try {
+            const res = await API.post(`/contests/${contestId}/resend-invites`);
+            const count = res?.data?.resent ?? 0;
+            setStatusMsg({ type: "success", text: `Invitation email${count === 1 ? "" : "s"} sent to ${count} candidate${count === 1 ? "" : "s"}.` });
+            
+            // Refresh inspection view to pull updated email delivery statuses
+            if (inspectedContest && inspectedContest.id === contestId) {
+                handleInspectContest({ id: contestId });
+            }
+        } catch (err) {
+            setStatusMsg({ type: "error", text: err.response?.data?.message || "Failed to send invitation emails." });
+        } finally {
+            setSendingInvites(false);
+        }
+    };
+
+    const handleAddCustomProblemToContest = () => {
+        if (!newCustomProblem.title.trim() || !newCustomProblem.description.trim()) {
+            setStatusMsg({ type: "error", text: "Please provide a title and description." });
+            return;
+        }
+
+        const createdObj = {
+            ...newCustomProblem,
+            id: `CUSTOM-${Date.now()}`
+        };
+
+        setContestForm(prev => ({
+            ...prev,
+            customProblems: [...prev.customProblems, createdObj]
+        }));
+
+        setNewCustomProblem(DEFAULT_CUSTOM_PROBLEM);
+        setActiveCustomCodeTab("starterCodeJava");
+    };
+
+    const handleRemoveCustomProblem = (index) => {
+        setContestForm(prev => ({
+            ...prev,
+            customProblems: prev.customProblems.filter((_, i) => i !== index)
+        }));
+    };
+
+    const handleAddTestCaseToCustomProb = () => {
+        setNewCustomProblem(prev => ({
+            ...prev,
+            testCases: [...prev.testCases, { input: "", expectedOutput: "", hidden: false }]
+        }));
+    };
+
+    const handleRemoveTestCaseFromCustomProb = (index) => {
+        setNewCustomProblem(prev => ({
+            ...prev,
+            testCases: prev.testCases.filter((_, i) => i !== index)
+        }));
+    };
+
+    const handleInputChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleUserInputChange = (e) => {
+        const { name, value } = e.target;
+        setSelectedUser(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleTestCaseChange = (e) => {
+        const { name, value, type, checked } = e.target;
+        setTestCaseData(prev => ({
+            ...prev,
+            [name]: type === "checkbox" ? checked : value
+        }));
+    };
+
+    const handleFormSubmit = async (e) => {
+        e.preventDefault();
+        setStatusMsg({ type: "", text: "" });
+
+        const payload = {
+            ...formData,
+            acceptanceRate: parseFloat(formData.acceptanceRate) || 0.0,
+            timeLimit: parseFloat(formData.timeLimit) || 2.0,
+            memoryLimit: parseFloat(formData.memoryLimit) || 256.0
+        };
+
+        try {
+            if (editingId) {
+                await API.put(`/admin/problems/${editingId}`, payload);
+                setStatusMsg({ type: "success", text: "Problem updated successfully." });
+                setEditingId(null);
+            } else {
+                await API.post("/admin/problems", payload);
+                setStatusMsg({ type: "success", text: "New problem created successfully." });
+            }
+            handleResetForm();
+            setActiveTab("manage");
+        } catch (err) {
+            const msg = err.response?.data?.message || err.response?.data || "Failed to save problem details.";
+            setStatusMsg({ type: "error", text: typeof msg === 'string' ? msg : "Failed to save problem details." });
+        }
+    };
+
+    const handleResetForm = () => {
+        setFormData({
+            title: "", description: "", difficulty: "EASY", topic: "Algorithms", acceptanceRate: 0.0,
+            starterCodeJava: `public class Solution {\n    public static void main(String[] args) {\n        \n    }\n}`,
+            starterCodeCpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    return 0;\n}`,
+            starterCodePython: `def main():\n    pass\n\nif __name__ == "__main__":\n    main()`,
+            starterCodeJavaScript: `function main() {\n    \n}\n\nmain();`,
+            constraints: "", inputFormat: "", outputFormat: "", sampleInput: "", sampleOutput: "",
+            timeLimit: 2.0, memoryLimit: 256.0,
+            editorial: "", hint: ""
+        });
+        setEditingId(null);
+        setActiveCodeTab("starterCodeJava");
+    };
+
+    const handleUserEditSubmit = async (e) => {
+        e.preventDefault();
+        setStatusMsg({ type: "", text: "" });
+        try {
+            const userPayload = {
+                name: selectedUser.name,
+                fullName: selectedUser.name,
+                username: selectedUser.username,
+                email: selectedUser.email,
+                phone: selectedUser.phone,
+                gender: selectedUser.gender,
+                birthDate: selectedUser.birthDate || null,
+                bio: selectedUser.bio,
+                githubUrl: selectedUser.githubUrl,
+                linkedinUrl: selectedUser.linkedinUrl,
+                portfolioUrl: selectedUser.portfolioUrl,
+                preferredLanguage: selectedUser.preferredLanguage,
+                location: selectedUser.location,
+                institution: selectedUser.institution,
+                degree: selectedUser.degree,
+                graduationYear: selectedUser.graduationYear ? parseInt(selectedUser.graduationYear, 10) : null,
+                skills: selectedUser.skills
+            };
+
+            await API.put(`/admin/users/${selectedUser.id}`, userPayload);
+            setStatusMsg({ type: "success", text: `User @${selectedUser.username} updated successfully.` });
+            setIsUserModalOpen(false);
+            fetchTabSpecificData();
+        } catch (err) {
+            const serverMessage = err.response?.data?.message || err.response?.data || "Failed to update user account details.";
+            setStatusMsg({ type: "error", text: typeof serverMessage === 'string' ? serverMessage : "Failed to update user." });
+        }
+    };
+
+    const handleTestCaseSubmit = async (e) => {
+        e.preventDefault();
+        setStatusMsg({ type: "", text: "" });
+        if (!targetProblemId) {
+            setStatusMsg({ type: "error", text: "Please select a problem first." });
+            return;
+        }
+
+        const parsedProblemId = parseInt(targetProblemId, 10);
+        const payload = {
+            input: testCaseData.input,
+            expectedOutput: testCaseData.expectedOutput,
+            hidden: testCaseData.hidden,
+            timeLimit: parseInt(testCaseData.timeLimit, 10) || 2000,
+            problemId: parsedProblemId
+        };
+
+        try {
+            await API.post(`/testcases/problem/${parsedProblemId}`, payload);
+            setStatusMsg({ type: "success", text: `Test case added to Problem #${parsedProblemId}` });
+            setSessionTestCases(prev => [
+                { id: `${Date.now()}`, problemId: parsedProblemId, hidden: testCaseData.hidden, input: testCaseData.input },
+                ...prev
+            ].slice(0, 8));
+            setTestCaseData({ input: "", expectedOutput: "", hidden: false, timeLimit: 2000 });
+        } catch (err) {
+            const serverMessage = err.response?.data?.message || "Failed to add test case.";
+            setStatusMsg({ type: "error", text: serverMessage });
+        }
+    };
+
+    const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const handleAddInviteEmail = () => {
+        const candidate = emailDraft.trim().toLowerCase();
+        if (!candidate) return;
+        if (!EMAIL_REGEX.test(candidate)) {
+            setEmailDraftError("Please enter a valid email address.");
+            return;
+        }
+        if (contestForm.invitedEmailsList.includes(candidate)) {
+            setEmailDraftError("This email has already been added.");
+            return;
+        }
+        setContestForm(prev => ({ ...prev, invitedEmailsList: [...prev.invitedEmailsList, candidate] }));
+        setEmailDraft("");
+        setEmailDraftError("");
+    };
+
+    const handleRemoveInviteEmail = (email) => {
+        setContestForm(prev => ({ ...prev, invitedEmailsList: prev.invitedEmailsList.filter((e) => e !== email) }));
+    };
+
+    const handleWizardNextStep = () => {
+        if (wizardStep === 1) {
+            if (!contestForm.title.trim() || !contestForm.description.trim()) {
+                setStatusMsg({ type: "error", text: "Please provide a valid title and description." });
+                return;
+            }
+        } else if (wizardStep === 2) {
+            if (!contestForm.startTime || !contestForm.endTime) {
+                setStatusMsg({ type: "error", text: "Please select start and end times." });
+                return;
+            }
+            if (new Date(contestForm.endTime) <= new Date(contestForm.startTime)) {
+                setStatusMsg({ type: "error", text: "End time must be set after start time." });
+                return;
+            }
+            if (!contestForm.durationMinutes || contestForm.durationMinutes < 5) {
+                setStatusMsg({ type: "error", text: "Please set a valid test duration (minimum 5 minutes)." });
+                return;
+            }
+        } else if (wizardStep === 3) {
+            if (contestForm.selectedProblemIds.length === 0 && contestForm.customProblems.length === 0) {
+                setStatusMsg({ type: "error", text: "Please select at least one problem." });
+                return;
+            }
+        }
+        setStatusMsg({ type: "", text: "" });
+        setWizardStep((prev) => prev + 1);
+    };
+
+    const handleCreateContestSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        setStatusMsg({ type: "", text: "" });
+
+        const payload = {
+            ...contestForm,
+            hostUserId: getActiveUserId(),
+            durationMinutes: Number(contestForm.durationMinutes) || 60,
+            invitedEmailsList: contestForm.invitedEmailsList
+        };
+
+        try {
+            if (editingContestId) {
+                await API.put(`/contests/${editingContestId}`, payload);
+                setStatusMsg({ type: "success", text: "Assessment updated successfully." });
+            } else {
+                await API.post("/contests", payload);
+                setStatusMsg({ type: "success", text: "New assessment created and published." });
+            }
+            setShowCreateContestModal(false);
+            setEditingContestId(null);
+            setWizardStep(1);
+            fetchAdminContests();
+        } catch (err) {
+            setStatusMsg({ type: "error", text: err.response?.data?.message || "Failed to save assessment." });
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleOpenManageContest = async (contest) => {
+        setEditingContestId(contest.id);
+        let fullContestData = contest;
+        try {
+            const res = await API.get(`/contests/${contest.id}`);
+            if (res.data) {
+                fullContestData = res.data;
+            }
+        } catch (err) {
+            console.warn("Could not fetch extended assessment details, falling back to list item data", err);
+        }
+
+        setContestForm({
+            title: fullContestData.title || "",
+            description: fullContestData.description || "",
+            startTime: fullContestData.startTime ? fullContestData.startTime.substring(0, 16) : "",
+            endTime: fullContestData.endTime ? fullContestData.endTime.substring(0, 16) : "",
+            durationMinutes: fullContestData.durationMinutes || 60,
+            isPrivate: !!fullContestData.isPrivate,
+            allowedLanguages: fullContestData.allowedLanguages?.length ? fullContestData.allowedLanguages : ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
+            selectedProblemIds: fullContestData.problemIds || fullContestData.selectedProblemIds || [],
+            customProblems: fullContestData.customProblems || [],
+            invitedEmailsList: fullContestData.invitedEmails || []
+        });
+        setEmailDraft("");
+        setEmailDraftError("");
+        setWizardStep(1);
+        setProblemMode("LIBRARY");
+        setStatusMsg({ type: "", text: "" });
+        setShowCreateContestModal(true);
+    };
+
+    const confirmDeleteContest = async () => {
+        if (!contestToDelete) return;
+        try {
+            await API.delete(`/contests/${contestToDelete}`);
+            setStatusMsg({ type: "success", text: `Assessment #${contestToDelete} deleted.` });
+            if (inspectedContest?.id === contestToDelete) {
+                setInspectedContest(null);
+            }
+            fetchAdminContests();
+        } catch (err) {
+            setStatusMsg({ type: "error", text: "Failed to delete assessment." });
+        } finally {
+            setIsDeleteContestModalOpen(false);
+            setContestToDelete(null);
+        }
+    };
+
+    const handleEditClick = (problem) => {
+        const probId = problem.id || problem.problemId || problem.problem_id;
+        setEditingId(probId);
+        setFormData({
+            title: problem.title || "", 
+            description: problem.description || "", 
+            difficulty: problem.difficulty || "EASY", 
+            topic: problem.topic || "Algorithms",
+            acceptanceRate: problem.acceptanceRate || 0.0,
+            starterCodeJava: problem.starterCodeJava || problem.starterCodeJAVA || "",
+            starterCodeCpp: problem.starterCodeCpp || problem.starterCodeCPP || "",
+            starterCodePython: problem.starterCodePython || problem.starterCodePYTHON || "",
+            starterCodeJavaScript: problem.starterCodeJavaScript || problem.starterCodeJAVASCRIPT || "",
+            constraints: problem.constraints || "",
+            inputFormat: problem.inputFormat || "", 
+            outputFormat: problem.outputFormat || "",
+            sampleInput: problem.sampleInput || "", 
+            sampleOutput: problem.sampleOutput || "",
+            timeLimit: problem.timeLimit || 2.0, 
+            memoryLimit: problem.memoryLimit || 256.0,
+            editorial: problem.editorial || "", 
+            hint: problem.hint || ""
+        });
+        setActiveCodeTab("starterCodeJava");
+        setActiveTab("create");
+    };
+
+    const handleUserEditClick = (u) => {
+        setSelectedUser({
+            id: u.id,
+            name: u.name || u.fullName || "",
+            username: u.username || "",
+            email: u.email || "",
+            phone: u.phone || "",
+            gender: u.gender || "",
+            birthDate: u.birthDate || "",
+            bio: u.bio || "",
+            githubUrl: u.githubUrl || "",
+            linkedinUrl: u.linkedinUrl || "",
+            portfolioUrl: u.portfolioUrl || "",
+            preferredLanguage: u.preferredLanguage || "JAVA",
+            location: u.location || "",
+            institution: u.institution || "",
+            degree: u.degree || "",
+            graduationYear: u.graduationYear || "",
+            skills: u.skills || ""
+        });
+        setIsUserModalOpen(true);
+    };
+
+    const handleDeleteProblem = (id) => {
+        setProblemToDelete(id);
+        setIsDeleteProblemModalOpen(true);
+    };
+
+    const confirmDeleteProblem = async () => {
+        if (!problemToDelete) return;
+        setStatusMsg({ type: "", text: "" });
+        try {
+            await API.delete(`/admin/problems/${problemToDelete}`);
+            setStatusMsg({ type: "success", text: `Problem #${problemToDelete} deleted successfully.` });
+            fetchTabSpecificData();
+        } catch (err) {
+            const msg = err.response?.data?.message || err.response?.data || "Failed to delete problem.";
+            setStatusMsg({ type: "error", text: typeof msg === 'string' ? msg : "Failed to delete problem." });
+        } finally {
+            setIsDeleteProblemModalOpen(false);
+            setProblemToDelete(null);
+        }
+    };
+
+    const handleDeleteUser = (id) => {
+        setUserToDelete(id);
+        setIsDeleteModalOpen(true);
+    };
+
+    const confirmDeleteUser = async () => {
+        if (!userToDelete) return;
+        setStatusMsg({ type: "", text: "" });
+        try {
+            await API.delete(`/admin/users/${userToDelete}`);
+            setStatusMsg({ type: "success", text: `User account deleted successfully.` });
+            fetchTabSpecificData();
+        } catch (err) {
+            const msg = err.response?.data?.message || err.response?.data || "Failed to delete user account.";
+            setStatusMsg({ type: "error", text: typeof msg === 'string' ? msg : "Failed to delete user account." });
+        } finally {
+            setIsDeleteModalOpen(false);
+            setUserToDelete(null);
+        }
+    };
+
+    // Support Action Handlers
+    const confirmBulkDeleteTickets = async () => {
+        setBulkDeleting(true);
+        setStatusMsg({ type: "", text: "" });
+        const ids = Array.from(selectedTicketIds);
+
+        const results = await Promise.allSettled(ids.map((id) => API.delete(`/support/admin/${id}`)));
+        const successCount = results.filter(r => r.status === "fulfilled").length;
+
+        if (successCount > 0) {
+            setStatusMsg({ type: "success", text: `${successCount} ticket(s) deleted successfully.` });
+        } else {
+            setStatusMsg({ type: "error", text: "Failed to delete selected tickets." });
+        }
+
+        setSelectedTicketIds(new Set());
+        setBulkDeleting(false);
+        setIsBulkDeleteTicketModalOpen(false);
+        fetchTabSpecificData();
+    };
+
+    const toggleTicketSelect = (id) => {
+        setSelectedTicketIds(prev => {
+            const next = new Set(prev);
+            next.has(id) ? next.delete(id) : next.add(id);
+            return next;
+        });
+    };
+
+    const confirmDeleteTicket = async () => {
+        if (!ticketToDelete) return;
+        try {
+            await API.delete(`/support/admin/${ticketToDelete}`);
+            setStatusMsg({ type: "success", text: "Support ticket permanently deleted." });
+            setTickets(tickets.filter(t => t.id !== ticketToDelete));
+        } catch (err) {
+            setStatusMsg({ type: "error", text: "Failed to delete ticket." });
+        } finally {
+            setIsDeleteTicketModalOpen(false);
+            setTicketToDelete(null);
+            setSelectedTicket(null);
+        }
+    };
+
+    const submitTicketUpdate = async () => {
+        if (!selectedTicket) return;
+        setUpdatingTicket(true);
+        try {
+            await API.put(`/support/admin/${selectedTicket.id}/resolve`, null, {
+                params: {
+                    status: editTicketStatus,
+                    response: adminReplyText
+                }
+            });
+            setStatusMsg({ type: "success", text: "Ticket response and status updated successfully." });
+            setSelectedTicket(null);
+            fetchTabSpecificData();
+        } catch (err) {
+            setStatusMsg({ type: "error", text: "Failed to update the ticket." });
+        } finally {
+            setUpdatingTicket(false);
+        }
+    };
+
+    const handleInspectTicketModal = (tkt) => {
+        setSelectedTicket(tkt);
+        setAdminReplyText(tkt.adminResponse || "");
+        setEditTicketStatus(tkt.status || "OPEN");
+    };
+
+    const confirmBulkDeleteProblems = async () => {
+        setBulkDeleting(true);
+        setStatusMsg({ type: "", text: "" });
+        const ids = Array.from(selectedProblemIds);
+
+        const results = await Promise.allSettled(ids.map((id) => API.delete(`/admin/problems/${id}`)));
+        const successCount = results.filter(r => r.status === "fulfilled").length;
+
+        if (successCount > 0) {
+            setStatusMsg({ type: "success", text: `${successCount} problem(s) deleted successfully.` });
+        } else {
+            setStatusMsg({ type: "error", text: "Failed to delete selected problems." });
+        }
+
+        setSelectedProblemIds(new Set());
+        setBulkDeleting(false);
+        setIsBulkDeleteProblemModalOpen(false);
+        fetchTabSpecificData();
+    };
+
+    const confirmBulkDeleteUsers = async () => {
+        setBulkDeleting(true);
+        setStatusMsg({ type: "", text: "" });
+        const ids = Array.from(selectedUserIds);
+
+        const results = await Promise.allSettled(ids.map((id) => API.delete(`/admin/users/${id}`)));
+        const successCount = results.filter(r => r.status === "fulfilled").length;
+
+        if (successCount > 0) {
+            setStatusMsg({ type: "success", text: `${successCount} user account(s) deleted successfully.` });
+        } else {
+            setStatusMsg({ type: "error", text: "Failed to delete selected users." });
+        }
+
+        setSelectedUserIds(new Set());
+        setBulkDeleting(false);
+        setIsBulkDeleteUserModalOpen(false);
+        fetchTabSpecificData();
+    };
+
+    const toggleProblemSelect = (id) => {
+        setSelectedProblemIds(prev => {
+            const next = new Set(prev);
+            next.has(id) ? next.delete(id) : next.add(id);
+            return next;
+        });
+    };
+
+    const toggleUserSelect = (id) => {
+        setSelectedUserIds(prev => {
+            const next = new Set(prev);
+            next.has(id) ? next.delete(id) : next.add(id);
+            return next;
+        });
+    };
+
+    const handleCopyId = (id) => {
+        const text = `#${id}`;
+        if (navigator?.clipboard?.writeText) {
+            navigator.clipboard.writeText(text).catch(() => { });
+        }
+        setCopiedId(id);
+        setTimeout(() => setCopiedId(null), 1200);
+    };
+
+    const handleProblemSort = (key) => {
+        if (problemSortKey === key) {
+            setProblemSortDir(prev => (prev === "asc" ? "desc" : "asc"));
+        } else {
+            setProblemSortKey(key);
+            setProblemSortDir("asc");
+        }
+    };
+
+    const handleUserSort = (key) => {
+        if (userSortKey === key) {
+            setUserSortDir(prev => (prev === "asc" ? "desc" : "asc"));
+        } else {
+            setUserSortKey(key);
+            setUserSortDir("asc");
+        }
+    };
+
+    const handleCertSort = (key) => {
+        if (certSortKey === key) {
+            setCertSortDir(prev => (prev === "asc" ? "desc" : "asc"));
+        } else {
+            setCertSortKey(key);
+            setCertSortDir("asc");
+        }
+    };
+
+    const SortIcon = ({ active, dir }) => {
+        if (!active) return <ArrowUpDown size={12} className="sort-icon-idle" />;
+        return dir === "asc" ? <ArrowUp size={12} className="sort-icon-active" /> : <ArrowDown size={12} className="sort-icon-active" />;
+    };
+
+    const animatedTotalProblems = useCountUp(metrics.totalProblems);
+    const animatedActiveUsers = useCountUp(metrics.activeUsers);
+    const animatedTotalCerts = useCountUp(certificates.length);
+
+    const filteredProblems = useMemo(() => problems.filter((p) => {
+        const query = problemSearch.trim().toLowerCase();
+        const pId = (p.id || p.problemId || p.problem_id || "").toString();
+        const matchesQuery = p.title?.toLowerCase().includes(query) || pId.includes(query) || p.topic?.toLowerCase().includes(query);
+        const matchesDifficulty = difficultyFilter === "ALL" || (p.difficulty || "").toUpperCase() === difficultyFilter;
+        return matchesQuery && matchesDifficulty;
+    }), [problems, problemSearch, difficultyFilter]);
+
+    const sortedProblems = useMemo(() => [...filteredProblems].sort((a, b) => {
+        if (!problemSortKey) return 0;
+        let av, bv;
+        if (problemSortKey === "id") {
+            av = Number(a.id || a.problemId || a.problem_id || 0);
+            bv = Number(b.id || b.problemId || b.problem_id || 0);
+        } else {
+            av = (a[problemSortKey] || "").toString().toLowerCase();
+            bv = (b[problemSortKey] || "").toString().toLowerCase();
+        }
+        if (av < bv) return problemSortDir === "asc" ? -1 : 1;
+        if (av > bv) return problemSortDir === "asc" ? 1 : -1;
+        return 0;
+    }), [filteredProblems, problemSortKey, problemSortDir]);
+
+    const filteredUsers = useMemo(() => users.filter((u) => {
+        const query = userSearch.trim().toLowerCase();
+        return (
+            u.username?.toLowerCase().includes(query) ||
+            u.email?.toLowerCase().includes(query) ||
+            (u.name || u.fullName || "").toLowerCase().includes(query) ||
+            u.id?.toString().includes(query) ||
+            u.institution?.toLowerCase().includes(query)
+        );
+    }), [users, userSearch]);
+
+    const sortedUsers = useMemo(() => [...filteredUsers].sort((a, b) => {
+        if (!userSortKey) return 0;
+        let av, bv;
+        if (userSortKey === "id") {
+            av = Number(a.id || 0);
+            bv = Number(b.id || 0);
+        } else if (userSortKey === "name") {
+            av = (a.name || a.fullName || "").toLowerCase();
+            bv = (b.name || b.fullName || "").toLowerCase();
+        } else {
+            av = (a[userSortKey] || "").toString().toLowerCase();
+            bv = (b[userSortKey] || "").toString().toLowerCase();
+        }
+        if (av < bv) return userSortDir === "asc" ? -1 : 1;
+        if (av > bv) return userSortDir === "asc" ? 1 : -1;
+        return 0;
+    }), [filteredUsers, userSortKey, userSortDir]);
+
+    const filteredCertificates = useMemo(() => certificates.filter((cert) => {
+        const query = certSearch.trim().toLowerCase();
+        return (
+            cert.username?.toLowerCase().includes(query) ||
+            cert.userEmail?.toLowerCase().includes(query) ||
+            cert.title?.toLowerCase().includes(query) ||
+            cert.certificateHash?.toLowerCase().includes(query) ||
+            cert.milestoneType?.toLowerCase().includes(query)
+        );
+    }), [certificates, certSearch]);
+
+    const sortedCertificates = useMemo(() => [...filteredCertificates].sort((a, b) => {
+        if (!certSortKey) return 0;
+        let av, bv;
+        if (certSortKey === "issuedAt") {
+            av = new Date(a.issuedAt || 0).getTime();
+            bv = new Date(b.issuedAt || 0).getTime();
+        } else if (certSortKey === "username") {
+            av = (a.username || "").toLowerCase();
+            bv = (b.username || "").toLowerCase();
+        } else if (certSortKey === "title") {
+            av = (a.title || "").toLowerCase();
+            bv = (b.title || "").toLowerCase();
+        } else {
+            av = (a[certSortKey] || "").toString().toLowerCase();
+            bv = (b[certSortKey] || "").toString().toLowerCase();
+        }
+        if (av < bv) return certSortDir === "asc" ? -1 : 1;
+        if (av > bv) return certSortDir === "asc" ? 1 : -1;
+        return 0;
+    }), [filteredCertificates, certSortKey, certSortDir]);
+
+    const filteredLeaderboardByLang = leaderboard.filter(r => {
+        if (leaderboardLangFilter === "ALL") return true;
+        return r.mostUsedLanguage?.toUpperCase() === leaderboardLangFilter;
+    });
+
+    const sortedLeaderboard = [...filteredLeaderboardByLang].sort((a, b) => {
+        if (leaderboardSort === "SOLVED") return (b.problemsSolved || 0) - (a.problemsSolved || 0);
+        if (leaderboardSort === "ACCURACY") return (b.acceptanceRate || 0) - (a.acceptanceRate || 0);
+        if (leaderboardSort === "SPEED") return (a.avgExecutionTime || 0) - (b.avgExecutionTime || 0);
+        if (leaderboardSort === "MEMORY") return (a.avgMemoryUsed || 0) - (b.avgMemoryUsed || 0);
+        return 0;
+    });
+
+    const filteredAdminContests = contests.filter((c) => {
+        const q = contestSearch.trim().toLowerCase();
+        const matchesQuery = c.title?.toLowerCase().includes(q) || c.id?.toString().includes(q);
+        if (contestFilter === "PUBLIC") return matchesQuery && !c.isPrivate;
+        if (contestFilter === "PRIVATE") return matchesQuery && c.isPrivate;
+        if (contestFilter === "LIVE") {
+            const now = new Date();
+            return matchesQuery && new Date(c.startTime) <= now && new Date(c.endTime) >= now;
+        }
+        return matchesQuery;
+    });
+
+    const filteredContestLb = useMemo(() => {
+        let rows = contestLeaderboard.filter(lb => lb.username?.toLowerCase().includes(contestLbSearch.toLowerCase()));
+        if (contestLbStatusFilter === "COMPLETED") rows = rows.filter(lb => !lb.autoSubmitted);
+        else if (contestLbStatusFilter === "DISQUALIFIED") rows = rows.filter(lb => lb.autoSubmitted);
+
+        const sorted = [...rows].sort((a, b) => {
+            if (contestLbSort === "SOLVED") return (b.problemsSolved ?? b.solvedCount ?? 0) - (a.problemsSolved ?? a.solvedCount ?? 0);
+            if (contestLbSort === "STRIKES") return (a.warningStrikes || 0) - (b.warningStrikes || 0);
+            return (b.score || 0) - (a.score || 0);
+        });
+        return sorted;
+    }, [contestLeaderboard, contestLbSearch, contestLbSort, contestLbStatusFilter]);
+
+    const filteredTickets = useMemo(() => tickets.filter(t => {
+        const q = ticketSearch.toLowerCase();
+        const matchesQuery = t.ticketId?.toLowerCase().includes(q) || t.subject?.toLowerCase().includes(q) || t.username?.toLowerCase().includes(q);
+        const matchesStatus = ticketFilter === "ALL" || t.status === ticketFilter;
+        return matchesQuery && matchesStatus;
+    }), [tickets, ticketSearch, ticketFilter]);
+
+    const ticketCategoryCounts = useMemo(() => {
+        return tickets.reduce((acc, t) => {
+            const cat = t.category || "General";
+            acc[cat] = (acc[cat] || 0) + 1;
+            return acc;
+        }, {});
+    }, [tickets]);
+
+    const totalDifficultyCount = (metrics.easyCount || 0) + (metrics.mediumCount || 0) + (metrics.hardCount || 0);
+    const easyPct = totalDifficultyCount ? (metrics.easyCount / totalDifficultyCount) * 100 : 0;
+    const mediumPct = totalDifficultyCount ? (metrics.mediumCount / totalDifficultyCount) * 100 : 0;
+    const hardPct = totalDifficultyCount ? (metrics.hardCount / totalDifficultyCount) * 100 : 0;
+
+    const topStudent = leaderboard && leaderboard.length > 0 ? leaderboard[0] : null;
+
+    const pro250Count = certificates.filter(c => c.milestoneType === "PRO_250").length;
+    const master500Count = certificates.filter(c => c.milestoneType === "MASTER_500").length;
+    const expert1000Count = certificates.filter(c => c.milestoneType === "EXPERT_1000").length;
+
+    const exportProblemsCSV = () => {
+        const rows = sortedProblems.map(p => ({
+            id: p.id || p.problemId || p.problem_id,
+            title: p.title,
+            topic: p.topic,
+            difficulty: p.difficulty
+        }));
+        downloadCSV("problems_export.csv", [
+            { key: "id", label: "ID" }, { key: "title", label: "Title" },
+            { key: "topic", label: "Topic" }, { key: "difficulty", label: "Difficulty" }
+        ], rows);
+    };
+
+    const exportUsersCSV = () => {
+        const rows = sortedUsers.map(u => ({
+            id: u.id, name: u.name || u.fullName || "", username: u.username, email: u.email, institution: u.institution || ""
+        }));
+        downloadCSV("users_export.csv", [
+            { key: "id", label: "ID" }, { key: "name", label: "Full Name" },
+            { key: "username", label: "Username" }, { key: "email", label: "Email" }, { key: "institution", label: "Institution" }
+        ], rows);
+    };
+
+    const exportCertificatesCSV = () => {
+        const rows = sortedCertificates.map(c => ({
+            hash: c.certificateHash,
+            username: c.username,
+            email: c.userEmail,
+            title: c.title,
+            milestone: c.milestoneType,
+            issuedAt: new Date(c.issuedAt).toLocaleString()
+        }));
+        downloadCSV("certifications_export.csv", [
+            { key: "hash", label: "Certificate Hash" },
+            { key: "username", label: "Candidate" },
+            { key: "email", label: "Email" },
+            { key: "title", label: "Milestone Title" },
+            { key: "milestone", label: "Milestone Type" },
+            { key: "issuedAt", label: "Claimed Date" }
+        ], rows);
+    };
+
+    return (
+        <div className="hq-dashboard-root animate-fade-in">
+            <aside className="hq-sidebar">
+                <div className="hq-sidebar-top-group">
+                    <div className="hq-brand-title">
+                        Code<span>XO</span> <span className="hq-staff-pill">ADMIN</span>
+                    </div>
+
+                    <nav className="hq-menu-stack">
+                        <button
+                            title="Dashboard Overview"
+                            className={`hq-nav-btn ${activeTab === "metrics" ? "active" : ""}`}
+                            onClick={() => { setActiveTab("metrics"); setEditingId(null); setInspectedContest(null); }}
+                        >
+                            <BarChart3 size={16} /> <span>Overview</span>
+                        </button>
+                        <button
+                            title="Manage Assessments"
+                            className={`hq-nav-btn ${activeTab === "contests" ? "active" : ""}`}
+                            onClick={() => { setActiveTab("contests"); setEditingId(null); setInspectedContest(null); }}
+                        >
+                            <ClipboardList size={16} /> <span>Assessments</span>
+                        </button>
+                        <button
+                            title="Create Problem"
+                            className={`hq-nav-btn ${activeTab === "create" ? "active" : ""}`}
+                            onClick={() => { setActiveTab("create"); setInspectedContest(null); handleResetForm(); }}
+                        >
+                            <PlusCircle size={16} /> <span>Add Problem</span>
+                        </button>
+                        <button
+                            title="Add Test Cases"
+                            className={`hq-nav-btn ${activeTab === "testcases" ? "active" : ""}`}
+                            onClick={() => { setActiveTab("testcases"); setEditingId(null); setInspectedContest(null); }}
+                        >
+                            <FolderCode size={16} /> <span>Add Test Cases</span>
+                        </button>
+                        <button
+                            title="Problem Directory"
+                            className={`hq-nav-btn ${activeTab === "manage" ? "active" : ""}`}
+                            onClick={() => { setActiveTab("manage"); setEditingId(null); setInspectedContest(null); }}
+                        >
+                            <Database size={16} /> <span>All Problems</span>
+                        </button>
+                        <button
+                            title="User Management"
+                            className={`hq-nav-btn ${activeTab === "users" ? "active" : ""}`}
+                            onClick={() => { setActiveTab("users"); setEditingId(null); setInspectedContest(null); }}
+                        >
+                            <Users size={16} /> <span>User Management</span>
+                        </button>
+                        <button
+                            title="Certifications History"
+                            className={`hq-nav-btn ${activeTab === "certificates" ? "active" : ""}`}
+                            onClick={() => { setActiveTab("certificates"); setEditingId(null); setInspectedContest(null); }}
+                        >
+                            <Award size={16} /> <span>Certifications</span>
+                        </button>
+                        <button
+                            title="Helpdesk & Support"
+                            className={`hq-nav-btn ${activeTab === "support" ? "active" : ""}`}
+                            onClick={() => { setActiveTab("support"); setEditingId(null); setInspectedContest(null); }}
+                        >
+                            <LifeBuoy size={16} /> <span>Support Desk</span>
+                        </button>
+                    </nav>
+                </div>
+
+                <div className="hq-sidebar-user-tag">
+                    <div className="avatar-placeholder admin-avatar">A</div>
+                    <div className="user-meta">
+                        <h4>{user?.fullName || user?.name || "Administrator"}</h4>
+                        <span>@{user?.username || "admin"}</span>
+                    </div>
+                </div>
+
+                <button className="hq-logout-btn flex-cell-center" onClick={logout}>
+                    <LogOut size={13} className="inline-spacer" /> <span>Log Out</span>
+                </button>
+            </aside>
+
+            <main className="hq-stage custom-scroll">
+                {statusMsg.text && (
+                    <div className={`hq-alert alert-${statusMsg.type} flex-cell-center`}>
+                        {statusMsg.type === "success" ? <CheckCircle2 size={15} className="inline-spacer" /> : <ShieldAlert size={15} className="inline-spacer" />}
+                        <span>{statusMsg.text}</span>
+                        <button type="button" className="hq-alert-dismiss" onClick={() => setStatusMsg({ type: "", text: "" })}>
+                            <X size={13} />
+                        </button>
+                    </div>
+                )}
+
+                {/* TAB: METRICS */}
+                {activeTab === "metrics" && (
+                    <div className="hq-view-content animate-view-entry">
+                        <div className="hq-view-header-clean">
+                            <h2>Admin Control Panel</h2>
+                            <p>Overview of total problems, registered users, system health, and student rankings.</p>
+                        </div>
+
+                        <div className="hq-quick-actions">
+                            <button className="hq-quick-action-card" onClick={() => { setEditingContestId(null); setWizardStep(1); setShowCreateContestModal(true); }}>
+                                <div className="hq-quick-action-icon qa-tint-red"><ClipboardList size={17} /></div>
+                                <div className="hq-quick-action-text">
+                                    <h4>Create Assessment</h4>
+                                    <span>Host a candidate assessment</span>
+                                </div>
+                            </button>
+                            <button className="hq-quick-action-card" onClick={() => { handleResetForm(); setActiveTab("create"); }}>
+                                <div className="hq-quick-action-icon qa-tint-blue"><PlusCircle size={17} /></div>
+                                <div className="hq-quick-action-text">
+                                    <h4>Add Problem</h4>
+                                    <span>Publish a new challenge</span>
+                                </div>
+                            </button>
+                            <button className="hq-quick-action-card" onClick={() => setActiveTab("users")}>
+                                <div className="hq-quick-action-icon qa-tint-green"><Users size={17} /></div>
+                                <div className="hq-quick-action-text">
+                                    <h4>Manage Users</h4>
+                                    <span>Review student accounts</span>
+                                </div>
+                            </button>
+                            <button className="hq-quick-action-card" onClick={() => setActiveTab("certificates")}>
+                                <div className="hq-quick-action-icon qa-tint-amber"><Award size={17} /></div>
+                                <div className="hq-quick-action-text">
+                                    <h4>Certifications</h4>
+                                    <span>Audit issued credentials</span>
+                                </div>
+                            </button>
+                        </div>
+
+                        <div className="analytics-summary-grid">
+                            <div className="metric-card-box total-solved-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Total Problems</span>
+                                        <h3 className="card-val">{animatedTotalProblems}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap"><Database size={18} /></div>
+                                </div>
+                                <div className="difficulty-pills-row">
+                                    <span className="hq-diff-indicator label-easy">Easy: {metrics.easyCount}</span>
+                                    <span className="hq-diff-indicator label-medium">Med: {metrics.mediumCount}</span>
+                                    <span className="hq-diff-indicator label-hard">Hard: {metrics.hardCount}</span>
+                                </div>
+                                <div className="hq-diff-bar-wrap" title={`Easy ${easyPct.toFixed(0)}% · Medium ${mediumPct.toFixed(0)}% · Hard ${hardPct.toFixed(0)}%`}>
+                                    <div className="hq-diff-bar-segment seg-easy" style={{ width: `${easyPct}%` }} />
+                                    <div className="hq-diff-bar-segment seg-medium" style={{ width: `${mediumPct}%` }} />
+                                    <div className="hq-diff-bar-segment seg-hard" style={{ width: `${hardPct}%` }} />
+                                </div>
+                            </div>
+
+                            <div className="metric-card-box rank-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Active Users</span>
+                                        <h3 className="card-val">{animatedActiveUsers}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap"><Users size={18} /></div>
+                                </div>
+                                <span className="card-subtext">Registered Students</span>
+                                {topStudent && (
+                                    <div className="hq-spotlight-strip">
+                                        <Trophy size={13} className="spotlight-trophy" />
+                                        <span className="spotlight-label">Top:</span>
+                                        <span className="spotlight-name">{topStudent.username}</span>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="metric-card-box accuracy-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Code Runner</span>
+                                        <h3 className="card-val">ONLINE</h3>
+                                    </div>
+                                    <div className="card-icon-wrap"><Cpu size={18} /></div>
+                                </div>
+                                <span className="card-subtext flex-cell-center">
+                                    <span className="pulse-dot"></span> Execution Sandbox Active
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="hq-view-header-clean flex-row-header" style={{ marginTop: "32px" }}>
+                            <div>
+                                <h2>Student Rankings & Analytics</h2>
+                                <p>Live global leaderboard matching student metrics, language usage, and speed.</p>
+                            </div>
+                        </div>
+
+                        <div className="hq-pill-scroll custom-scroll-h mb-3">
+                            <span className="pill-group-title"><Trophy size={13} /> Metric:</span>
+                            {[{ key: "SOLVED", label: "Most Solved" }, { key: "ACCURACY", label: "Accuracy" }, { key: "SPEED", label: "Fastest Speed" }, { key: "MEMORY", label: "Lowest Memory" }].map(item => (
+                                <button
+                                    key={item.key}
+                                    className={`hq-topic-pill ${leaderboardSort === item.key ? "active" : ""}`}
+                                    onClick={() => setLeaderboardSort(item.key)}
+                                >
+                                    <span>{item.label}</span>
+                                </button>
+                            ))}
+
+                            <div className="pill-divider-v" />
+
+                            <span className="pill-group-title"><Code2 size={13} /> Language:</span>
+                            {["ALL", "JAVA", "PYTHON", "CPP", "JAVASCRIPT"].map(lang => (
+                                <button
+                                    key={lang}
+                                    className={`hq-topic-pill ${leaderboardLangFilter === lang ? "active" : ""}`}
+                                    onClick={() => setLeaderboardLangFilter(lang)}
+                                >
+                                    <span>{lang}</span>
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="hq-table-card">
+                            <div className="hq-table-header layout-grid-admin-leaderboard-enhanced">
+                                <div className="cell-aligned">Rank</div>
+                                <div className="cell-aligned">Username</div>
+                                <div className="cell-aligned">Top Lang</div>
+                                <div className="cell-aligned">Accuracy</div>
+                                <div className="cell-aligned">Avg Runtime</div>
+                                <div className="cell-aligned">Avg Memory</div>
+                                <div className="cell-aligned">E / M / H Breakdown</div>
+                                <div className="cell-aligned text-right justify-end">Total Solved</div>
+                            </div>
+
+                            <div className="table-body-scroll custom-scroll">
+                                {loading ? (
+                                    <SkeletonRows columns={8} template="layout-grid-admin-leaderboard-enhanced" />
+                                ) : sortedLeaderboard.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <Trophy size={26} />
+                                        <p>No student rankings found matching your filters.</p>
+                                    </div>
+                                ) : (
+                                    sortedLeaderboard.map((r, idx) => {
+                                        let rankClass = "rank-std";
+                                        if (r.currentRank === 1) rankClass = "rank-gold";
+                                        else if (r.currentRank === 2) rankClass = "rank-silver";
+                                        else if (r.currentRank === 3) rankClass = "rank-bronze";
+
+                                        return (
+                                            <div key={r.userId || idx} className="hq-table-row layout-grid-admin-leaderboard-enhanced row-animate-in" style={{ "--row-index": idx }}>
+                                                <div className="cell-aligned">
+                                                    <span className={`hq-rank-disc ${rankClass}`}>
+                                                        {r.currentRank <= 3 ? <Medal size={12} /> : `#${r.currentRank}`}
+                                                    </span>
+                                                </div>
+
+                                                <div className="font-bold cell-aligned text-dark text-ellipsis leaderboard-user-cell">
+                                                    <span className="hq-mini-avatar">{r.username?.charAt(0).toUpperCase() || "U"}</span>
+                                                    <span>{r.username}</span>
+                                                </div>
+
+                                                <div className="cell-aligned">
+                                                    <code className="hq-code-tag flex-cell-center gap-1">
+                                                        <Code2 size={11} /> {r.mostUsedLanguage || "N/A"}
+                                                    </code>
+                                                </div>
+
+                                                <div className="hq-mono-metric font-bold text-dark cell-aligned">
+                                                    {r.acceptanceRate ? r.acceptanceRate.toFixed(1) : "0.0"}%
+                                                </div>
+
+                                                <div className="hq-mono-metric text-dark cell-aligned">
+                                                    <Clock size={11} className="inline-spacer text-dim" />
+                                                    {r.avgExecutionTime != null ? `${(r.avgExecutionTime * 1000).toFixed(0)} ms` : "—"}
+                                                </div>
+
+                                                <div className="hq-mono-metric text-dark cell-aligned">
+                                                    <HardDrive size={11} className="inline-spacer text-dim" />
+                                                    {r.avgMemoryUsed != null ? `${Number(r.avgMemoryUsed).toFixed(1)} MB` : "—"}
+                                                </div>
+
+                                                <div className="cell-aligned gap-1">
+                                                    <span className="diff-pill easy-pill">E: {r.easySolved || 0}</span>
+                                                    <span className="diff-pill med-pill">M: {r.mediumSolved || 0}</span>
+                                                    <span className="diff-pill hard-pill">H: {r.hardSolved || 0}</span>
+                                                </div>
+
+                                                <div className="hq-solved-summary cell-aligned text-right justify-end font-bold">
+                                                    {r.problemsSolved || 0} Solved
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB: CREATE/EDIT PROBLEM */}
+                {activeTab === "create" && (
+                    <div className="hq-view-content animate-view-entry">
+                        <div className="hq-view-header-clean flex-row-header">
+                            <div>
+                                <h2>{editingId ? "Edit Problem Details" : "Add New Problem"}</h2>
+                                <p>Publish a new algorithmic challenge to the platform database.</p>
+                            </div>
+                        </div>
+                        <div className="hq-settings-card-frame">
+                            <form onSubmit={handleFormSubmit} className="settings-frame-body hq-form-layout">
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Problem Title</label>
+                                        <input name="title" type="text" required value={formData.title} onChange={handleInputChange} placeholder="e.g. Merge Two Sorted Lists" />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Topic</label>
+                                        <input name="topic" type="text" required value={formData.topic} onChange={handleInputChange} placeholder="e.g. Arrays, Linked List" />
+                                    </div>
+                                </div>
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Difficulty</label>
+                                        <select name="difficulty" value={formData.difficulty} onChange={handleInputChange} className="hq-select-input">
+                                            <option value="EASY">Easy</option>
+                                            <option value="MEDIUM">Medium</option>
+                                            <option value="HARD">Hard</option>
+                                        </select>
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Acceptance Rate (%)</label>
+                                        <input name="acceptanceRate" type="number" step="0.1" value={formData.acceptanceRate} onChange={handleInputChange} placeholder="e.g. 45.5" />
+                                    </div>
+                                </div>
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Time Limit (Seconds)</label>
+                                        <input name="timeLimit" type="number" step="0.1" required value={formData.timeLimit} onChange={handleInputChange} placeholder="2.0" />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Memory Limit (MB)</label>
+                                        <input name="memoryLimit" type="number" step="0.1" required value={formData.memoryLimit} onChange={handleInputChange} placeholder="256.0" />
+                                    </div>
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label>Problem Description (Supports Markdown)</label>
+                                    <textarea name="description" required rows="5" className="hq-textarea-input" value={formData.description} onChange={handleInputChange} placeholder="Explain the problem statement..."></textarea>
+                                </div>
+                                <div className="hq-input-group">
+                                    <label>Constraints</label>
+                                    <textarea name="constraints" required rows="2" className="hq-textarea-input" value={formData.constraints} onChange={handleInputChange} placeholder="e.g. 1 <= nums.length <= 10^4"></textarea>
+                                </div>
+                                
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Input Format</label>
+                                        <textarea name="inputFormat" rows="2" className="hq-textarea-input" value={formData.inputFormat} onChange={handleInputChange} placeholder="Format of STD IN..."></textarea>
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Output Format</label>
+                                        <textarea name="outputFormat" rows="2" className="hq-textarea-input" value={formData.outputFormat} onChange={handleInputChange} placeholder="Format of STD OUT..."></textarea>
+                                    </div>
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label className="flex-cell-center gap-2"><Code2 size={13} /> Starter Code Templates</label>
+                                    <div className="hq-code-tabs">
+                                        {CODE_TABS.map(tab => {
+                                            const TabIcon = tab.icon;
+                                            return (
+                                                <button key={tab.key} type="button" className={`hq-code-tab-btn ${activeCodeTab === tab.key ? "active" : ""}`} onClick={() => setActiveCodeTab(tab.key)}>
+                                                    <TabIcon size={13} /> {tab.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    <textarea name={activeCodeTab} rows="6" className="code-textarea hq-code-tab-panel hq-textarea-input" value={formData[activeCodeTab]} onChange={handleInputChange} />
+                                </div>
+                                <div className="hq-form-footer-action">
+                                    <button type="button" className="hq-discard-btn" onClick={handleResetForm}>Clear Form</button>
+                                    <button type="submit" className="hq-submit-btn">{editingId ? "Update Problem" : "Publish Problem"}</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB: TEST CASES */}
+                {activeTab === "testcases" && (
+                    <div className="hq-view-content animate-view-entry">
+                        <div className="hq-view-header-clean flex-row-header">
+                            <div>
+                                <h2>Manage Test Cases</h2>
+                                <p>Bind input and expected output test cases to existing problems in the database.</p>
+                            </div>
+                        </div>
+                        <div className="hq-testcase-layout">
+                            <div className="hq-settings-card-frame">
+                                <form onSubmit={handleTestCaseSubmit} className="settings-frame-body hq-form-layout">
+                                    <div className="hq-input-group">
+                                        <label>Target Problem</label>
+                                        <select
+                                            className="hq-select-input"
+                                            required
+                                            value={targetProblemId}
+                                            onChange={(e) => setTargetProblemId(e.target.value)}
+                                        >
+                                            <option value="">-- Select a Problem --</option>
+                                            {problems.map(p => (
+                                                <option key={p.id || p.problemId || p.problem_id} value={p.id || p.problemId || p.problem_id}>
+                                                    #{p.id || p.problemId || p.problem_id} - {p.title}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Input (STDIN)</label>
+                                        <textarea name="input" required rows="4" className="hq-textarea-input code-font" value={testCaseData.input} onChange={handleTestCaseChange} placeholder="Input values..."></textarea>
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Expected Output (STDOUT)</label>
+                                        <textarea name="expectedOutput" required rows="4" className="hq-textarea-input code-font" value={testCaseData.expectedOutput} onChange={handleTestCaseChange} placeholder="Exact expected string output..."></textarea>
+                                    </div>
+                                    <div className="hq-form-row-twin">
+                                        <div className="hq-input-group">
+                                            <label>Time Limit override (ms)</label>
+                                            <input type="number" name="timeLimit" value={testCaseData.timeLimit} onChange={handleTestCaseChange} placeholder="2000" />
+                                        </div>
+                                        <div className="hq-input-group" style={{ flexDirection: 'row', alignItems: 'center', marginTop: '28px' }}>
+                                            <input type="checkbox" name="hidden" checked={testCaseData.hidden} onChange={handleTestCaseChange} style={{width: '18px', height: '18px'}} />
+                                            <label style={{margin: 0, cursor: 'pointer'}} onClick={() => setTestCaseData(prev => ({...prev, hidden: !prev.hidden}))}>Is Hidden Test Case?</label>
+                                        </div>
+                                    </div>
+                                    <div className="hq-form-footer-action">
+                                        <button type="button" className="hq-discard-btn" onClick={() => setTestCaseData({ input: "", expectedOutput: "", hidden: false, timeLimit: 2000 })}>Clear Fields</button>
+                                        <button type="submit" className="hq-submit-btn">Add Test Case</button>
+                                    </div>
+                                </form>
+                            </div>
+                            
+                            <div className="hq-settings-card-frame hq-session-panel">
+                                <div className="settings-frame-header">
+                                    <h3>Recent Test Cases</h3>
+                                </div>
+                                <div className="settings-frame-body">
+                                    {sessionTestCases.length === 0 ? (
+                                        <div className="hq-empty-state hq-empty-state-compact">
+                                            <FolderCode size={24} />
+                                            <p>No test cases added this session.</p>
+                                        </div>
+                                    ) : (
+                                        <ul className="hq-session-list custom-scroll">
+                                            {sessionTestCases.map((tc) => (
+                                                <li key={tc.id} className="hq-session-item">
+                                                    <span className="hq-mono-metric">#{tc.problemId}</span>
+                                                    <span className="hq-session-input-preview">{tc.input}</span>
+                                                    {tc.hidden && <span className="hq-hidden-pill">Hidden</span>}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB: ASSESSMENTS */}
+                {activeTab === "contests" && (
+                    <div className="hq-view-content animate-view-entry">
+                        {inspectedContest ? (
+                            <div className="asm-inspector animate-view-entry">
+                                <button type="button" className="asm-back-btn" onClick={() => setInspectedContest(null)}>
+                                    <ChevronLeft size={14} /> Back to All Assessments
+                                </button>
+
+                                <div className="asm-inspector-hero">
+                                    <div className="asm-inspector-hero-top">
+                                        <div>
+                                            <div className="asm-inspector-badges">
+                                                {(() => {
+                                                    const now = new Date();
+                                                    const start = new Date(inspectedContest.startTime);
+                                                    const end = new Date(inspectedContest.endTime);
+                                                    if (now >= start && now <= end) return <span className="asm-badge live"><Flame size={12} /> Live Now</span>;
+                                                    if (now > end) return <span className="asm-badge ended">Concluded</span>;
+                                                    return <span className="asm-badge upcoming"><Clock size={12} /> Upcoming</span>;
+                                                })()}
+                                                <span className={`asm-badge ${inspectedContest.isPrivate ? "private" : "public"}`}>
+                                                    {inspectedContest.isPrivate ? <Lock size={11} /> : <Globe size={11} />}
+                                                    {inspectedContest.isPrivate ? "Private" : "Public"}
+                                                </span>
+                                            </div>
+                                            <h2 className="asm-inspector-title">{inspectedContest.title}</h2>
+                                            <p className="asm-inspector-desc">{inspectedContest.description || "No specific rules provided."}</p>
+                                        </div>
+
+                                        <div className="flex-cell-center gap-2">
+                                            <button type="button" className="asm-invite-btn asm-manage-btn" onClick={() => handleOpenManageContest(inspectedContest)}>
+                                                <Sliders size={14} /> <span>Manage</span>
+                                            </button>
+                                            {inspectedContest.isPrivate && (
+                                                <button type="button" className="asm-invite-btn" disabled={sendingInvites} onClick={() => handleSendInvites(inspectedContest.id)}>
+                                                    {sendingInvites ? <RefreshCw size={14} className="spinning" /> : <Send size={14} />}
+                                                    <span>{sendingInvites ? "Sending..." : "Send Invitations"}</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="asm-inspector-stats-row">
+                                        <div className="asm-stat-chip">
+                                            <Calendar size={14} />
+                                            <div><span className="asm-stat-lbl">Starts</span><strong>{new Date(inspectedContest.startTime).toLocaleString()}</strong></div>
+                                        </div>
+                                        <div className="asm-stat-chip">
+                                            <Clock size={14} />
+                                            <div><span className="asm-stat-lbl">Ends</span><strong>{new Date(inspectedContest.endTime).toLocaleString()}</strong></div>
+                                        </div>
+                                        <div className="asm-stat-chip">
+                                            <Users size={14} />
+                                            <div><span className="asm-stat-lbl">Candidates</span><strong>{inspectedContest.totalParticipants || 0} Enrolled</strong></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                {/* Email Delivery Status Tracker (Visible to Admin in Private Contests) */}
+                                {inspectedContest.isPrivate && inspectedContest.invitedCandidatesDetails && inspectedContest.invitedCandidatesDetails.length > 0 && (
+                                    <div className="invite-status-section" style={{ marginTop: '24px', backgroundColor: '#fafafa', padding: '16px', borderRadius: '8px', border: '1px solid #e4e4e7' }}>
+                                        <h4 className="font-bold mb-3 flex-cell-center gap-2"><Mail size={15}/> Email Delivery Status</h4>
+                                        <div className="invited-email-table">
+                                            <div className="invited-email-table-head" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 2fr', paddingBottom: '8px', borderBottom: '1px solid #e4e4e7', marginBottom: '8px', fontSize: '12px', color: '#71717a', fontWeight: 'bold' }}>
+                                                <span>Candidate Email</span>
+                                                <span>Status</span>
+                                                <span>Last Attempt</span>
+                                            </div>
+                                            {inspectedContest.invitedCandidatesDetails.map(inv => (
+                                                <div key={inv.email} className="invited-email-table-row" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 2fr', padding: '8px 0', alignItems: 'center', fontSize: '13px' }}>
+                                                    <span className="font-bold text-dark">{inv.email}</span>
+                                                    <span style={{display: 'flex', alignItems: 'center'}}>
+                                                        <span className={`hq-badge state-${inv.status?.toLowerCase() || 'pending'}`}>
+                                                            {inv.status === "SENT" && <CheckCircle2 size={11} className="inline-spacer" />}
+                                                            {inv.status === "FAILED" && <ShieldAlert size={11} className="inline-spacer" />}
+                                                            {inv.status === "PENDING" && <Clock size={11} className="inline-spacer" />}
+                                                            {inv.status || 'PENDING'}
+                                                        </span>
+                                                    </span>
+                                                    <span className="text-dim">
+                                                        {inv.lastAttemptAt ? new Date(inv.lastAttemptAt).toLocaleString() : "—"}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="hq-view-header-clean flex-row-header" style={{ marginTop: "24px", paddingBottom: "12px", borderBottom: 'none' }}>
+                                    <h3>Live Assessment Standings</h3>
+                                    <div className="flex-cell-center gap-2">
+                                        <div className="hq-search-wrapper" style={{ minWidth: '180px', flex: 'none' }}>
+                                            <Search size={13} className="search-tint" style={{ top: '8px', left: '10px' }} />
+                                            <input type="text" placeholder="Search participant..." value={contestLbSearch} onChange={(e) => setContestLbSearch(e.target.value)} style={{ padding: '6px 28px 6px 30px', fontSize: '12px' }} />
+                                            {contestLbSearch && <button type="button" className="hq-search-clear-btn" style={{ top: '4px' }} onClick={() => setContestLbSearch("")}><X size={12} /></button>}
+                                        </div>
+                                        <button className="hq-discard-btn micro-btn" onClick={() => {}}><FileText size={13} className="inline-spacer" /> CSV</button>
+                                    </div>
+                                </div>
+
+                                <div className="hq-pill-scroll custom-scroll-h mb-3">
+                                    <span className="pill-group-title"><ArrowUpDown size={13} /> Sort:</span>
+                                    {[{ key: "SCORE", label: "Top Score" }, { key: "SOLVED", label: "Most Solved" }, { key: "SPEED", label: "Fastest Avg Time" }, { key: "MEMORY", label: "Lowest Avg Memory" }, { key: "STRIKES", label: "Fewest Strikes" }].map(item => (
+                                        <button type="button" key={item.key} className={`hq-topic-pill font-bold ${contestLbSort === item.key ? "active" : ""}`} onClick={() => setContestLbSort(item.key)}><span>{item.label}</span></button>
+                                    ))}
+                                </div>
+
+                                {filteredContestLb.length >= 3 && contestLbSort === "SCORE" && contestLbStatusFilter === "ALL" && !contestLbSearch && (
+                                    <div className="asm-podium">
+                                        {[filteredContestLb[1], filteredContestLb[0], filteredContestLb[2]].map((lb, i) => {
+                                            const place = i === 0 ? 2 : i === 1 ? 1 : 3;
+                                            return (
+                                                <div key={lb.userId || place} className={`asm-podium-slot place-${place}`}>
+                                                    <div className="asm-podium-avatar">{lb.username?.charAt(0).toUpperCase() || "U"}</div>
+                                                    <span className="asm-podium-name">{lb.username}</span>
+                                                    <span className="asm-podium-score">{lb.score || 0} pts</span>
+                                                    <div className="asm-podium-block"><Medal size={16} /><span>#{place}</span></div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+
+                                <div className="hq-table-card">
+                                    {/* Admin ALWAYS sees the Proctoring Column */}
+                                    <div className="hq-table-header layout-grid-contest-lb-host">
+                                        <div className="cell-aligned">Rank</div>
+                                        <div className="cell-aligned">Candidate</div>
+                                        <div className="cell-aligned">Solved</div>
+                                        <div className="cell-aligned">Avg Time</div>
+                                        <div className="cell-aligned">Avg Memory</div>
+                                        <div className="cell-aligned">Proctoring</div>
+                                        <div className="cell-aligned text-right justify-end">Score</div>
+                                    </div>
+                                    <div className="table-body-scroll custom-scroll">
+                                        {filteredContestLb.map((lb, idx) => {
+                                            const isTopThree = idx < 3 && contestLbSort === "SCORE" && contestLbStatusFilter === "ALL" && !contestLbSearch;
+                                            return (
+                                                <div key={lb.userId || idx} className="hq-table-row layout-grid-contest-lb-host row-animate-in" style={{ "--row-index": idx }}>
+                                                    <div className="cell-aligned font-bold">
+                                                        {isTopThree ? <span className={`hq-rank-disc rank-${idx === 0 ? "gold" : idx === 1 ? "silver" : "bronze"}`}><Medal size={12} /></span> : <span className="rank-std">#{lb.rank || idx + 1}</span>}
+                                                    </div>
+                                                    <div className="cell-aligned font-bold text-dark leaderboard-user-cell">
+                                                        <span className="avatar-placeholder micro-avatar">{lb.username?.charAt(0).toUpperCase() || "U"}</span>
+                                                        <span>{lb.username}</span>
+                                                    </div>
+                                                    <div className="cell-aligned">
+                                                        {(lb.problemsSolved != null || lb.solvedCount != null) ? <span className="diff-pill easy-pill font-bold">{lb.problemsSolved ?? lb.solvedCount} solved</span> : <span className="text-dim font-bold">—</span>}
+                                                    </div>
+                                                    <div className="hq-mono-metric cell-aligned font-bold text-dark">
+                                                        <Clock size={11} className="inline-spacer text-dim" />{lb.avgExecutionTime != null ? `${(lb.avgExecutionTime * 1000).toFixed(0)} ms` : "—"}
+                                                    </div>
+                                                    <div className="hq-mono-metric cell-aligned font-bold text-dark">
+                                                        <HardDrive size={11} className="inline-spacer text-dim" />{lb.avgMemoryUsed != null ? `${Number(lb.avgMemoryUsed).toFixed(1)} MB` : "—"}
+                                                    </div>
+                                                    <div className="cell-aligned">
+                                                        {lb.autoSubmitted ? <span className="hq-badge state-attempted"><ShieldAlert size={11} className="inline-spacer" />Disqualified</span> : lb.warningStrikes > 0 ? <span className="diff-pill med-pill font-bold">{lb.warningStrikes}/5 strikes</span> : <span className="hq-badge state-solved">Clean run</span>}
+                                                    </div>
+                                                    <div className="hq-mono-metric cell-aligned text-right justify-end font-bold text-red">
+                                                        {lb.score || 0} pts
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                <div className="hq-view-header-clean flex-row-header">
+                                    <div>
+                                        <h2>Assessment Arenas</h2>
+                                        <p>Manage, audit, create, or inspect any public or private candidate assessment.</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="hero-action-btn font-bold"
+                                        onClick={() => {
+                                            setEditingContestId(null);
+                                            setWizardStep(1);
+                                            setContestForm({
+                                                title: "", description: "", startTime: "", endTime: "", durationMinutes: 60,
+                                                isPrivate: false, allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
+                                                selectedProblemIds: [], customProblems: [], invitedEmailsList: []
+                                            });
+                                            setEmailDraft("");
+                                            setEmailDraftError("");
+                                            setShowCreateContestModal(true);
+                                        }}
+                                    >
+                                        <Plus size={15} /> <span>Host New Assessment</span>
+                                    </button>
+                                </div>
+
+                                <div className="hq-action-bar">
+                                    <div className="hq-search-wrapper">
+                                        <Search size={15} className="search-tint" />
+                                        <input type="text" placeholder="Search assessments by title or ID..." value={contestSearch} onChange={(e) => setContestSearch(e.target.value)} />
+                                        {contestSearch && <button className="hq-search-clear-btn" onClick={() => setContestSearch("")} type="button"><X size={13} /></button>}
+                                    </div>
+
+                                    <div className="hq-pill-scroll custom-scroll-h mb-0">
+                                        {[{ key: "ALL", label: "All Assessments" }, { key: "LIVE", label: "Live Now" }, { key: "PUBLIC", label: "Public" }, { key: "PRIVATE", label: "Private" }].map((item) => (
+                                            <button type="button" key={item.key} className={`hq-topic-pill font-bold ${contestFilter === item.key ? "active" : ""}`} onClick={() => setContestFilter(item.key)}>
+                                                <span>{item.label}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="contests-cards-grid">
+                                    {filteredAdminContests.length === 0 ? (
+                                        <div className="hq-empty-state card-wide-empty">
+                                            <ClipboardList size={32} />
+                                            <p>No candidate assessments found matching this category.</p>
+                                        </div>
+                                    ) : (
+                                        filteredAdminContests.map((c) => {
+                                            const now = new Date();
+                                            const start = new Date(c.startTime);
+                                            const end = new Date(c.endTime);
+                                            const isLive = now >= start && now <= end;
+                                            const isEnded = now > end;
+
+                                            return (
+                                                <div key={c.id} className={`asm-card ${isLive ? "is-live" : ""}`}>
+                                                    <div className="asm-card-top-accent" />
+                                                    <div className="contest-card-header">
+                                                        <div className="contest-status-pills">
+                                                            {isLive ? <span className="contest-badge live"><Flame size={12} /> LIVE</span> : isEnded ? <span className="contest-badge ended">CONCLUDED</span> : <span className="contest-badge upcoming"><Clock size={12} /> UPCOMING</span>}
+                                                            <span className={`contest-type-badge ${c.isPrivate ? "private" : "public"}`}>{c.isPrivate ? <Lock size={10} /> : <Globe size={10} />} {c.isPrivate ? "Private" : "Public"}</span>
+                                                        </div>
+                                                        <h3 className="contest-title">{c.title}</h3>
+                                                    </div>
+
+                                                    <p className="contest-description">{c.description || "No description provided."}</p>
+
+                                                    <div className="contest-meta-info">
+                                                        <div className="meta-info-row font-bold"><Calendar size={13} /> <span>Start: {new Date(c.startTime).toLocaleString()}</span></div>
+                                                        <div className="meta-info-row font-bold"><Clock size={13} /> <span>End: {new Date(c.endTime).toLocaleString()}</span></div>
+                                                        <div className="meta-info-row font-bold"><Users size={13} /> <span>{c.totalParticipants || 0} Candidates enrolled</span></div>
+                                                    </div>
+
+                                                    <div className="contest-card-footer">
+                                                        <div className="flex-cell-center gap-1">
+                                                            <button type="button" className="playground-icon-btn font-bold" onClick={() => handleInspectContest(c)} title="Inspect Assessment & Standings"><Eye size={13} /> <span>Standings</span></button>
+                                                            <button type="button" className="playground-icon-btn font-bold edit-tint" onClick={() => handleOpenManageContest(c)} title="Manage Assessment"><Sliders size={13} /> <span>Manage</span></button>
+                                                            {c.isPrivate && (
+                                                                <button type="button" className="playground-icon-btn font-bold asm-mail-btn" onClick={() => handleSendInvites(c.id)} disabled={sendingInvites} title="Email all invited candidates">
+                                                                    {sendingInvites ? <RefreshCw size={13} className="spinning" /> : <Mail size={13} />} <span>Invite</span>
+                                                                </button>
+                                                            )}
+                                                            <button type="button" className="playground-icon-btn font-bold delete-tint" onClick={() => { setContestToDelete(c.id); setIsDeleteContestModalOpen(true); }} title="Delete Assessment"><Trash2 size={13} /> <span>Delete</span></button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB: PROBLEM LIBRARY (MANAGE) */}
+                {activeTab === "manage" && (
+                    <div className="hq-view-content animate-view-entry">
+                        <div className="hq-view-header-clean">
+                            <h2>Problem Library</h2>
+                            <p>Manage, search, edit, or remove problems in the database.</p>
+                        </div>
+
+                        <div className="hq-action-bar">
+                            <div className="hq-search-wrapper">
+                                <Search size={15} className="search-tint" />
+                                <input
+                                    type="text"
+                                    placeholder="Search by ID, title, or topic..."
+                                    value={problemSearch}
+                                    onChange={(e) => setProblemSearch(e.target.value)}
+                                />
+                                {problemSearch && (
+                                    <button className="hq-search-clear-btn" onClick={() => setProblemSearch("")} type="button">
+                                        <X size={13} />
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="hq-filter-wrapper">
+                                <Filter size={13} className="search-tint" />
+                                <select value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
+                                    <option value="ALL">All Difficulties</option>
+                                    <option value="EASY">Easy</option>
+                                    <option value="MEDIUM">Medium</option>
+                                    <option value="HARD">Hard</option>
+                                </select>
+                            </div>
+
+                            <button className="hq-export-btn" type="button" onClick={exportProblemsCSV} title="Export visible problems to CSV">
+                                <Download size={13} className="inline-spacer" /> Export CSV
+                            </button>
+
+                            <span className="hq-result-count">
+                                {sortedProblems.length} of {problems.length} problems
+                            </span>
+                        </div>
+
+                        {selectedProblemIds.size > 0 && (
+                            <div className="hq-bulk-bar">
+                                <span><strong>{selectedProblemIds.size}</strong> selected</span>
+                                <div className="hq-bulk-actions">
+                                    <button className="hq-bulk-clear-btn" onClick={() => setSelectedProblemIds(new Set())}>Clear</button>
+                                    <button className="hq-bulk-delete-btn" onClick={() => setIsBulkDeleteProblemModalOpen(true)}>
+                                        <Trash2 size={13} className="inline-spacer" /> Delete Selected
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="hq-table-card">
+                            <div className="hq-table-header layout-grid-admin-manage">
+                                <div className="cell-aligned hq-checkbox-cell">
+                                    <input
+                                        type="checkbox"
+                                        checked={sortedProblems.length > 0 && selectedProblemIds.size === sortedProblems.length}
+                                        onChange={(e) => {
+                                            if (e.target.checked) {
+                                                setSelectedProblemIds(new Set(sortedProblems.map(p => p.id || p.problemId || p.problem_id)));
+                                            } else {
+                                                setSelectedProblemIds(new Set());
+                                            }
+                                        }}
+                                    />
+                                </div>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleProblemSort("id")}>
+                                    ID <SortIcon active={problemSortKey === "id"} dir={problemSortDir} />
+                                </button>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleProblemSort("title")}>
+                                    Problem Title <SortIcon active={problemSortKey === "title"} dir={problemSortDir} />
+                                </button>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleProblemSort("topic")}>
+                                    Topic <SortIcon active={problemSortKey === "topic"} dir={problemSortDir} />
+                                </button>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleProblemSort("difficulty")}>
+                                    Difficulty <SortIcon active={problemSortKey === "difficulty"} dir={problemSortDir} />
+                                </button>
+                                <div className="cell-aligned text-right justify-end">Actions</div>
+                            </div>
+
+                            <div className="table-body-scroll custom-scroll">
+                                {loading ? (
+                                    <SkeletonRows columns={6} template="layout-grid-admin-manage" />
+                                ) : sortedProblems.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <Inbox size={26} />
+                                        <p>No problems found.</p>
+                                    </div>
+                                ) : (
+                                    sortedProblems.map((problem, idx) => {
+                                        const pId = problem.id || problem.problemId || problem.problem_id;
+                                        const diffLower = (problem.difficulty || "").toLowerCase();
+                                        return (
+                                            <div key={pId} className="hq-table-row layout-grid-admin-manage row-animate-in" style={{ "--row-index": idx }}>
+                                                <div className="cell-aligned hq-checkbox-cell">
+                                                    <input type="checkbox" checked={selectedProblemIds.has(pId)} onChange={() => toggleProblemSelect(pId)} />
+                                                </div>
+                                                <div className="hq-mono-metric text-dim cell-aligned hq-id-cell">
+                                                    #{pId}
+                                                    <button type="button" className="hq-copy-btn" title="Copy ID" onClick={() => handleCopyId(pId)}>
+                                                        {copiedId === pId ? <Check size={11} /> : <Copy size={11} />}
+                                                    </button>
+                                                </div>
+                                                <div className="font-semibold text-dark cell-aligned text-ellipsis">{problem.title}</div>
+                                                <div className="cell-aligned">
+                                                    <span className="hq-topic-tag">{problem.topic}</span>
+                                                </div>
+                                                <div className="cell-aligned">
+                                                    <span className={`hq-difficulty-badge diff-${diffLower || "easy"}`}>{problem.difficulty || "EASY"}</span>
+                                                </div>
+                                                <div className="cell-aligned text-right justify-end adm-col-action">
+                                                    <button onClick={() => handleEditClick(problem)} className="hq-action-icon-btn edit-tint" title="Edit Problem">
+                                                        <Edit3 size={14} />
+                                                    </button>
+                                                    <button onClick={() => handleDeleteProblem(pId)} className="hq-action-icon-btn delete-tint" title="Delete Problem">
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB: USERS */}
+                {activeTab === "users" && (
+                    <div className="hq-view-content animate-view-entry">
+                        <div className="hq-view-header-clean">
+                            <h2>User Management</h2>
+                            <p>View, inspect extended profiles, edit details, or remove user accounts on the platform.</p>
+                        </div>
+
+                        <div className="hq-action-bar">
+                            <div className="hq-search-wrapper">
+                                <Search size={15} className="search-tint" />
+                                <input
+                                    type="text"
+                                    placeholder="Search by ID, username, name, email, or institution..."
+                                    value={userSearch}
+                                    onChange={(e) => setUserSearch(e.target.value)}
+                                />
+                                {userSearch && (
+                                    <button className="hq-search-clear-btn" onClick={() => setUserSearch("")} type="button">
+                                        <X size={13} />
+                                    </button>
+                                )}
+                            </div>
+
+                            <button className="hq-export-btn" type="button" onClick={exportUsersCSV} title="Export visible users to CSV">
+                                <Download size={13} className="inline-spacer" /> Export CSV
+                            </button>
+
+                            <span className="hq-result-count">
+                                {sortedUsers.length} of {users.length} users
+                            </span>
+                        </div>
+
+                        {selectedUserIds.size > 0 && (
+                            <div className="hq-bulk-bar">
+                                <span><strong>{selectedUserIds.size}</strong> selected</span>
+                                <div className="hq-bulk-actions">
+                                    <button className="hq-bulk-clear-btn" onClick={() => setSelectedUserIds(new Set())}>Clear</button>
+                                    <button className="hq-bulk-delete-btn" onClick={() => setIsBulkDeleteUserModalOpen(true)}>
+                                        <UserX size={13} className="inline-spacer" /> Delete Selected
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="hq-table-card">
+                            <div className="hq-table-header layout-grid-admin-users">
+                                <div className="cell-aligned hq-checkbox-cell">
+                                    <input
+                                        type="checkbox"
+                                        checked={sortedUsers.length > 0 && selectedUserIds.size === sortedUsers.length}
+                                        onChange={(e) => {
+                                            if (e.target.checked) {
+                                                setSelectedUserIds(new Set(sortedUsers.map(u => u.id)));
+                                            } else {
+                                                setSelectedUserIds(new Set());
+                                            }
+                                        }}
+                                    />
+                                </div>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleUserSort("id")}>
+                                    User ID <SortIcon active={userSortKey === "id"} dir={userSortDir} />
+                                </button>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleUserSort("name")}>
+                                    Full Name <SortIcon active={userSortKey === "name"} dir={userSortDir} />
+                                </button>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleUserSort("username")}>
+                                    Username <SortIcon active={userSortKey === "username"} dir={userSortDir} />
+                                </button>
+                                <div className="cell-aligned">Contact & Academic</div>
+                                <div className="cell-aligned text-right justify-end">Actions</div>
+                            </div>
+
+                            <div className="table-body-scroll custom-scroll">
+                                {loading ? (
+                                    <SkeletonRows columns={6} template="layout-grid-admin-users" />
+                                ) : sortedUsers.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <Users size={26} />
+                                        <p>No user accounts found.</p>
+                                    </div>
+                                ) : (
+                                    sortedUsers.map((u, idx) => (
+                                        <div key={u.id} className="hq-table-row layout-grid-admin-users row-animate-in" style={{ "--row-index": idx }}>
+                                            <div className="cell-aligned hq-checkbox-cell">
+                                                <input type="checkbox" checked={selectedUserIds.has(u.id)} onChange={() => toggleUserSelect(u.id)} />
+                                            </div>
+                                            <div className="hq-mono-metric text-dim cell-aligned">USR-{u.id}</div>
+                                            <div className="font-semibold text-dark cell-aligned text-ellipsis">{u.name || u.fullName || "N/A"}</div>
+                                            <div className="font-bold cell-aligned text-dark">@{u.username}</div>
+                                            <div className="cell-aligned user-meta-cell">
+                                                <span className="text-dark text-ellipsis">{u.email}</span>
+                                                {u.institution ? (
+                                                    <span className="text-dim text-xs flex-cell-center gap-1">
+                                                        <GraduationCap size={11} /> {u.institution}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-dim text-xs">No institution</span>
+                                                )}
+                                            </div>
+                                            <div className="cell-aligned text-right justify-end adm-col-action">
+                                                <button onClick={() => handleUserEditClick(u)} className="hq-action-icon-btn edit-tint" title="Edit Profile Details">
+                                                    <Edit3 size={14} />
+                                                </button>
+                                                <button onClick={() => handleDeleteUser(u.id)} className="hq-action-icon-btn delete-tint" title="Delete User">
+                                                    <UserX size={14} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB: CERTIFICATES */}
+                {activeTab === "certificates" && (
+                    <div className="hq-view-content animate-view-entry">
+                        <div className="hq-view-header-clean flex-row-header">
+                            <div>
+                                <h2>Certification History & Audit Log</h2>
+                                <p>Comprehensive administrative ledger of all claimed candidate credentials.</p>
+                            </div>
+                            <button
+                                className={`hq-icon-refresh-btn ${loading ? "spinning" : ""}`}
+                                onClick={fetchTabSpecificData}
+                                title="Refresh certifications dataset"
+                                type="button"
+                            >
+                                <RefreshCw size={13} />
+                            </button>
+                        </div>
+
+                        <div className="analytics-summary-grid">
+                            <div className="metric-card-box total-solved-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Total Issued</span>
+                                        <h3 className="card-val">{animatedTotalCerts}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap"><Award size={18} /></div>
+                                </div>
+                                <span className="card-subtext">Verified Platform Badges</span>
+                            </div>
+
+                            <div className="metric-card-box rank-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Vanguard (250+)</span>
+                                        <h3 className="card-val">{pro250Count}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap"><Trophy size={18} /></div>
+                                </div>
+                                <span className="card-subtext">Pro Milestones Earned</span>
+                            </div>
+
+                            <div className="metric-card-box accuracy-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Senior & Grandmaster</span>
+                                        <h3 className="card-val">{master500Count + expert1000Count}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap"><CheckCircle2 size={18} /></div>
+                                </div>
+                                <span className="card-subtext">500+ & 1000+ Solved Milestones</span>
+                            </div>
+                        </div>
+
+                        <div className="hq-action-bar">
+                            <div className="hq-search-wrapper">
+                                <Search size={15} className="search-tint" />
+                                <input
+                                    type="text"
+                                    placeholder="Filter by Candidate, Email, Title, or Hash..."
+                                    value={certSearch}
+                                    onChange={(e) => setCertSearch(e.target.value)}
+                                />
+                                {certSearch && (
+                                    <button className="hq-search-clear-btn" onClick={() => setCertSearch("")} type="button">
+                                        <X size={13} />
+                                    </button>
+                                )}
+                            </div>
+
+                            <button className="hq-export-btn" type="button" onClick={exportCertificatesCSV} title="Export visible certifications to CSV">
+                                <Download size={13} className="inline-spacer" /> Export CSV
+                            </button>
+
+                            <span className="hq-result-count">
+                                Showing {sortedCertificates.length} of {certificates.length} credentials
+                            </span>
+                        </div>
+
+                        <div className="hq-table-card">
+                            <div className="hq-table-header layout-grid-admin-certs">
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleCertSort("title")}>
+                                    Milestone Title <SortIcon active={certSortKey === "title"} dir={certSortDir} />
+                                </button>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleCertSort("username")}>
+                                    Candidate Handle <SortIcon active={certSortKey === "username"} dir={certSortDir} />
+                                </button>
+                                <div className="cell-aligned">Verification Hash</div>
+                                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleCertSort("issuedAt")}>
+                                    Claimed Date <SortIcon active={certSortKey === "issuedAt"} dir={certSortDir} />
+                                </button>
+                                <div className="cell-aligned text-right justify-end">Actions</div>
+                            </div>
+
+                            <div className="table-body-scroll custom-scroll">
+                                {loading ? (
+                                    <SkeletonRows columns={5} template="layout-grid-admin-certs" />
+                                ) : sortedCertificates.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <Award size={26} />
+                                        <p>No certification history matching your criteria.</p>
+                                    </div>
+                                ) : (
+                                    sortedCertificates.map((cert, idx) => (
+                                        <div key={cert.id || cert.certificateHash} className="hq-table-row layout-grid-admin-certs row-animate-in" style={{ "--row-index": idx }}>
+                                            <div className="font-bold text-dark cell-aligned flex-cell-center gap-2">
+                                                <Award size={15} style={{ color: '#ef4444', flexShrink: 0 }} />
+                                                <span className="cert-title-text">{cert.title}</span>
+                                            </div>
+                                            <div className="cell-aligned user-meta-cell">
+                                                <strong className="text-dark font-semibold">{cert.username}</strong>
+                                                <span className="text-dim text-xs">{cert.userEmail}</span>
+                                            </div>
+                                            <div className="cell-aligned">
+                                                <code className="hq-code-tag hq-hash-code">
+                                                    {cert.certificateHash}
+                                                </code>
+                                            </div>
+                                            <div className="cell-aligned hq-mono-metric text-dim cert-date-cell">
+                                                <Calendar size={13} className="cert-date-icon" />
+                                                <div className="cert-date-stacked">
+                                                    <span className="cert-date-part">
+                                                        {new Date(cert.issuedAt).toLocaleDateString()}
+                                                    </span>
+                                                    <span className="cert-time-part">
+                                                        {new Date(cert.issuedAt).toLocaleTimeString([], {
+                                                            hour: '2-digit', minute: '2-digit', second: '2-digit'
+                                                        })}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="cell-aligned text-right justify-end adm-col-action">
+                                                <button
+                                                    onClick={() => setSelectedCertModal(cert)}
+                                                    className="cert-inspect-btn"
+                                                    title="Inspect Certificate Details"
+                                                >
+                                                    Inspect <ExternalLink size={11} className="inline-spacer" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB: SUPPORT DESK */}
+                {activeTab === "support" && (
+                    <div className="hq-view-content animate-view-entry">
+                        <div className="hq-view-header-clean flex-row-header">
+                            <div>
+                                <h2>Support Helpdesk</h2>
+                                <p>Manage candidate queries, technical bugs, account issues, and respond directly.</p>
+                            </div>
+                            <button
+                                className={`hq-icon-refresh-btn ${loading ? "spinning" : ""}`}
+                                onClick={fetchTabSpecificData}
+                                title="Refresh tickets"
+                                type="button"
+                            >
+                                <RefreshCw size={13} />
+                            </button>
+                        </div>
+
+                        <div className="analytics-summary-grid grid-4-cols">
+                            <div className="metric-card-box total-solved-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Total Tickets</span>
+                                        <h3 className="card-val">{tickets.length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.08)' }}><MessageSquare size={18} /></div>
+                                </div>
+                                <span className="card-subtext">All time queries</span>
+                            </div>
+
+                            <div className="metric-card-box streak-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Open / Progress</span>
+                                        <h3 className="card-val text-yellow-600">{tickets.filter(t => t.status === "OPEN" || t.status === "IN_PROGRESS").length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.08)' }}><AlertCircle size={18} /></div>
+                                </div>
+                                <span className="card-subtext">Requires attention</span>
+                            </div>
+
+                            <div className="metric-card-box accuracy-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Resolved</span>
+                                        <h3 className="card-val text-green-600">{tickets.filter(t => t.status === "RESOLVED" || t.status === "CLOSED").length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#16a34a', backgroundColor: 'rgba(22, 163, 74, 0.08)' }}><CheckCircle2 size={18} /></div>
+                                </div>
+                                <span className="card-subtext">Successfully closed</span>
+                            </div>
+
+                            <div className="metric-card-box">
+                                <div className="card-inner">
+                                    <div className="card-info" style={{ width: '100%' }}>
+                                        <span className="card-lbl mb-2">Category Breakdown</span>
+                                        <div className="support-category-breakdown custom-scroll">
+                                            {Object.entries(ticketCategoryCounts).length > 0 ? (
+                                                Object.entries(ticketCategoryCounts)
+                                                    .sort((a, b) => b[1] - a[1])
+                                                    .slice(0, 3)
+                                                    .map(([cat, count], idx) => (
+                                                    <div key={idx} className="support-cat-row">
+                                                        <span className="support-cat-name text-ellipsis" title={cat}>{cat}</span>
+                                                        <span className="support-cat-count font-mono font-bold bg-gray-100 rounded px-2">{count}</span>
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <span className="text-dim text-xs">No data yet</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="hq-action-bar">
+                            <div className="hq-search-wrapper">
+                                <Search size={15} className="search-tint" />
+                                <input
+                                    type="text"
+                                    placeholder="Search tickets by ID, username, or subject..."
+                                    value={ticketSearch}
+                                    onChange={(e) => setTicketSearch(e.target.value)}
+                                />
+                                {ticketSearch && (
+                                    <button className="hq-search-clear-btn" onClick={() => setTicketSearch("")} type="button">
+                                        <X size={13} />
+                                    </button>
+                                )}
+                            </div>
+                            <span className="hq-result-count">
+                                {filteredTickets.length} of {tickets.length} tickets
+                            </span>
+                        </div>
+
+                        <div className="hq-pill-scroll custom-scroll-h mb-3">
+                            <span className="pill-group-title"><Filter size={13} /> Status:</span>
+                            {[
+                                { key: "ALL", label: "All Tickets" },
+                                { key: "OPEN", label: "Open" },
+                                { key: "IN_PROGRESS", label: "In Progress" },
+                                { key: "RESOLVED", label: "Resolved" },
+                                { key: "CLOSED", label: "Closed" }
+                            ].map(item => (
+                                <button
+                                    type="button"
+                                    key={item.key}
+                                    className={`hq-topic-pill font-bold ${ticketFilter === item.key ? "active" : ""}`}
+                                    onClick={() => setTicketFilter(item.key)}
+                                >
+                                    <span>{item.label}</span>
+                                </button>
+                            ))}
+                        </div>
+
+                        {selectedTicketIds.size > 0 && (
+                            <div className="hq-bulk-bar">
+                                <span><strong>{selectedTicketIds.size}</strong> selected</span>
+                                <div className="hq-bulk-actions">
+                                    <button className="hq-bulk-clear-btn" onClick={() => setSelectedTicketIds(new Set())}>Clear</button>
+                                    <button className="hq-bulk-delete-btn" onClick={() => setIsBulkDeleteTicketModalOpen(true)}>
+                                        <Trash2 size={13} className="inline-spacer" /> Delete Selected
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="hq-table-card">
+                            <div className="hq-table-header layout-grid-admin-support">
+                                <div className="cell-aligned hq-checkbox-cell">
+                                    <input
+                                        type="checkbox"
+                                        checked={filteredTickets.length > 0 && selectedTicketIds.size === filteredTickets.length}
+                                        onChange={(e) => {
+                                            if (e.target.checked) {
+                                                setSelectedTicketIds(new Set(filteredTickets.map(t => t.id)));
+                                            } else {
+                                                setSelectedTicketIds(new Set());
+                                            }
+                                        }}
+                                    />
+                                </div>
+                                <div className="cell-aligned">Ticket ID</div>
+                                <div className="cell-aligned">Candidate</div>
+                                <div className="cell-aligned">Subject / Category</div>
+                                <div className="cell-aligned">Status</div>
+                                <div className="cell-aligned">Date</div>
+                                <div className="cell-aligned text-right justify-end">Actions</div>
+                            </div>
+
+                            <div className="table-body-scroll custom-scroll">
+                                {loading ? (
+                                    <SkeletonRows columns={7} template="layout-grid-admin-support" />
+                                ) : filteredTickets.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <LifeBuoy size={26} />
+                                        <p>No tickets found matching your search or filters.</p>
+                                    </div>
+                                ) : (
+                                    filteredTickets.map((tkt, idx) => (
+                                        <div key={tkt.id} className="hq-table-row layout-grid-admin-support row-animate-in" style={{ "--row-index": idx }}>
+                                            <div className="cell-aligned hq-checkbox-cell">
+                                                <input type="checkbox" checked={selectedTicketIds.has(tkt.id)} onChange={() => toggleTicketSelect(tkt.id)} />
+                                            </div>
+                                            <div className="hq-mono-metric font-bold text-dark cell-aligned">
+                                                {tkt.ticketId || tkt.id}
+                                                <button type="button" className="hq-copy-btn" style={{ marginLeft: '6px' }} title="Copy Ticket ID" onClick={() => handleCopyId(tkt.ticketId || tkt.id)}>
+                                                    {copiedId === (tkt.ticketId || tkt.id) ? <Check size={11} /> : <Copy size={11} />}
+                                                </button>
+                                            </div>
+                                            <div className="font-bold cell-aligned text-dark text-ellipsis leaderboard-user-cell">
+                                                <span className="hq-mini-avatar">{tkt.username?.charAt(0).toUpperCase() || "U"}</span>
+                                                <span>{tkt.username}</span>
+                                            </div>
+                                            <div className="cell-aligned user-meta-cell">
+                                                <strong className="text-dark font-semibold text-ellipsis">{tkt.subject}</strong>
+                                                <span className="text-dim text-xs flex-cell-center gap-1"><Tag size={10} /> {tkt.category}</span>
+                                            </div>
+                                            <div className="cell-aligned">
+                                                <span className={`ticket-status-badge status-${tkt.status?.toLowerCase()}`}>
+                                                    {tkt.status}
+                                                </span>
+                                            </div>
+                                            <div className="hq-mono-metric font-bold text-dim cell-aligned">
+                                                {new Date(tkt.createdAt).toLocaleDateString()}
+                                            </div>
+                                            <div className="cell-aligned text-right justify-end adm-col-action">
+                                                <button onClick={() => handleInspectTicketModal(tkt)} className="hq-action-icon-btn edit-tint" title="Inspect & Respond to Ticket">
+                                                    <Edit3 size={14} />
+                                                </button>
+                                                <button onClick={() => { setTicketToDelete(tkt.id); setIsDeleteTicketModalOpen(true); }} className="hq-action-icon-btn delete-tint" title="Delete Ticket">
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </main>
+
+            {/* MODALS */}
+            {/* Create/Edit Assessment Modal */}
+            {showCreateContestModal && (
+                <div className="admin-modal-backdrop" onClick={() => { setShowCreateContestModal(false); setEditingContestId(null); }}>
+                    <div className="admin-modal-card hq-settings-card-frame contest-wizard-width" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <ClipboardList size={16} />
+                                <h3>{editingContestId ? "Manage Assessment" : "Host New Assessment"} — Step {wizardStep} of 4</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => { setShowCreateContestModal(false); setEditingContestId(null); }}>
+                                <X size={14} />
+                            </button>
+                        </div>
+
+                        <div className="wizard-progress-bar">
+                            <div className="wizard-progress-fill" style={{ width: `${(wizardStep / 4) * 100}%` }} />
+                        </div>
+
+                        <div className="settings-frame-body">
+                            <form onSubmit={handleCreateContestSubmit} onKeyDown={(e) => {
+                                if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
+                                    e.preventDefault();
+                                }
+                            }}>
+                                {wizardStep === 1 && (
+                                    <div className="wizard-step-content animate-view-entry">
+                                        <h4 className="settings-sub-heading">Step 1: General Assessment Info</h4>
+                                        <div className="hq-input-group">
+                                            <label className="font-bold">Assessment Title</label>
+                                            <input
+                                                type="text"
+                                                required
+                                                placeholder="e.g. CodeXO Technical Arena 2026"
+                                                value={contestForm.title}
+                                                onChange={(e) => setContestForm({ ...contestForm, title: e.target.value })}
+                                            />
+                                        </div>
+                                        <div className="hq-input-group">
+                                            <label className="font-bold">Assessment Description & Rules</label>
+                                            <textarea
+                                                rows="4"
+                                                className="hq-textarea-input"
+                                                placeholder="Provide detailed instructions, rules, and scoring system details..."
+                                                value={contestForm.description}
+                                                onChange={(e) => setContestForm({ ...contestForm, description: e.target.value })}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+
+                                {wizardStep === 2 && (
+                                    <div className="wizard-step-content animate-view-entry">
+                                        <h4 className="settings-sub-heading">Step 2: Schedule & Access Controls</h4>
+                                        <div className="hq-form-row-twin">
+                                            <div className="hq-input-group">
+                                                <label className="font-bold">Start Date & Time</label>
+                                                <input
+                                                    type="datetime-local"
+                                                    required
+                                                    value={contestForm.startTime}
+                                                    onChange={(e) => setContestForm({ ...contestForm, startTime: e.target.value })}
+                                                />
+                                            </div>
+                                            <div className="hq-input-group">
+                                                <label className="font-bold">End Date & Time</label>
+                                                <input
+                                                    type="datetime-local"
+                                                    required
+                                                    value={contestForm.endTime}
+                                                    onChange={(e) => setContestForm({ ...contestForm, endTime: e.target.value })}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="hq-input-group">
+                                            <label className="font-bold"><Gauge size={12} className="inline-spacer" />Test Duration Per Candidate (minutes)</label>
+                                            <input
+                                                type="number"
+                                                min="5"
+                                                step="5"
+                                                required
+                                                placeholder="e.g. 60"
+                                                value={contestForm.durationMinutes}
+                                                onChange={(e) => setContestForm({ ...contestForm, durationMinutes: e.target.value })}
+                                            />
+                                            <span className="asm-field-hint"><Clock size={12} /> Once a candidate enters the workspace, their personal countdown runs for this many minutes (or until the assessment window closes, whichever comes first).</span>
+                                        </div>
+
+                                        <div className="hq-input-group">
+                                            <label className="font-bold">Visibility Type</label>
+                                            <div className="asm-visibility-toggle">
+                                                <button
+                                                    type="button"
+                                                    className={`asm-visibility-opt ${!contestForm.isPrivate ? "active" : ""}`}
+                                                    onClick={() => setContestForm({ ...contestForm, isPrivate: false })}
+                                                >
+                                                    <Globe size={16} />
+                                                    <div>
+                                                        <strong>Public</strong>
+                                                        <span>Open for anyone to join</span>
+                                                    </div>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`asm-visibility-opt ${contestForm.isPrivate ? "active" : ""}`}
+                                                    onClick={() => setContestForm({ ...contestForm, isPrivate: true })}
+                                                >
+                                                    <Lock size={16} />
+                                                    <div>
+                                                        <strong>Private</strong>
+                                                        <span>Invite only via email</span>
+                                                    </div>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {wizardStep === 3 && (
+                                    <div className="wizard-step-content animate-view-entry">
+                                        <h4 className="settings-sub-heading">Step 3: Problems & Test Cases</h4>
+
+                                        <div className="hq-code-tabs mb-3">
+                                            <button
+                                                type="button"
+                                                className={`hq-code-tab-btn font-bold ${problemMode === "LIBRARY" ? "active" : ""}`}
+                                                onClick={() => setProblemMode("LIBRARY")}
+                                            >
+                                                <BookOpen size={13} /> Select from Library ({contestForm.selectedProblemIds.length})
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className={`hq-code-tab-btn font-bold ${problemMode === "CUSTOM" ? "active" : ""}`}
+                                                onClick={() => setProblemMode("CUSTOM")}
+                                            >
+                                                <FolderPlus size={13} /> Create Custom Problem ({contestForm.customProblems.length})
+                                            </button>
+                                        </div>
+
+                                        {problemMode === "LIBRARY" ? (
+                                            <div className="hq-input-group">
+                                                <label className="font-bold">Select Problems From Database</label>
+                                                <div className="wizard-problem-selector custom-scroll">
+                                                    {problems.map((prob) => {
+                                                        const pId = prob.id || prob.problemId;
+                                                        const isSelected = contestForm.selectedProblemIds.includes(pId);
+                                                        return (
+                                                            <div
+                                                                key={pId}
+                                                                className={`problem-select-row ${isSelected ? "selected" : ""}`}
+                                                                onClick={() => {
+                                                                    const updated = isSelected
+                                                                        ? contestForm.selectedProblemIds.filter((id) => id !== pId)
+                                                                        : [...contestForm.selectedProblemIds, pId];
+                                                                    setContestForm({ ...contestForm, selectedProblemIds: updated });
+                                                                }}
+                                                            >
+                                                                {isSelected ? <CheckSquare size={14} className="text-red" /> : <Square size={14} />}
+                                                                <span className="idx-tag font-bold">#{pId}</span>
+                                                                <strong className="text-dark font-bold">{prob.title}</strong>
+                                                                <span className={`hq-diff-indicator label-${prob.difficulty?.toLowerCase()} ml-auto font-bold`}>
+                                                                    {prob.difficulty}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="custom-problem-creator-box">
+                                                <div className="hq-form-row-twin">
+                                                    <div className="hq-input-group">
+                                                        <label className="font-bold">Problem Title</label>
+                                                        <input
+                                                            type="text"
+                                                            placeholder="e.g. Reverse Binary Tree"
+                                                            value={newCustomProblem.title}
+                                                            onChange={(e) => setNewCustomProblem({ ...newCustomProblem, title: e.target.value })}
+                                                        />
+                                                    </div>
+                                                    <div className="hq-form-row-twin" style={{ gap: '10px' }}>
+                                                        <div className="hq-input-group">
+                                                            <label className="font-bold">Difficulty</label>
+                                                            <select
+                                                                className="hq-select-input font-bold"
+                                                                value={newCustomProblem.difficulty}
+                                                                onChange={(e) => setNewCustomProblem({ ...newCustomProblem, difficulty: e.target.value })}
+                                                            >
+                                                                <option value="EASY">Easy</option>
+                                                                <option value="MEDIUM">Medium</option>
+                                                                <option value="HARD">Hard</option>
+                                                            </select>
+                                                        </div>
+                                                        <div className="hq-input-group">
+                                                            <label className="font-bold">Marks / Points</label>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                className="hq-select-input font-bold"
+                                                                placeholder="e.g. 15"
+                                                                value={newCustomProblem.totalPoints}
+                                                                onChange={(e) => setNewCustomProblem({ ...newCustomProblem, totalPoints: parseInt(e.target.value) || 0 })}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="hq-input-group">
+                                                    <label className="font-bold">Problem Description</label>
+                                                    <textarea
+                                                        rows="3"
+                                                        className="hq-textarea-input"
+                                                        placeholder="Describe challenge logic..."
+                                                        value={newCustomProblem.description}
+                                                        onChange={(e) => setNewCustomProblem({ ...newCustomProblem, description: e.target.value })}
+                                                    />
+                                                </div>
+
+                                                <div className="hq-input-group">
+                                                    <label className="font-bold">Constraints</label>
+                                                    <textarea
+                                                        rows="2"
+                                                        className="hq-textarea-input"
+                                                        placeholder="e.g., 1 <= nums.length <= 10^4"
+                                                        value={newCustomProblem.constraints}
+                                                        onChange={(e) => setNewCustomProblem({ ...newCustomProblem, constraints: e.target.value })}
+                                                    />
+                                                </div>
+
+                                                <div className="hq-input-group">
+                                                    <label className="flex-cell-center gap-2 font-bold"><Code2 size={13} /> Starter Code Templates</label>
+                                                    <div className="hq-code-tabs">
+                                                        {CODE_TABS.map(tab => {
+                                                            const TabIcon = tab.icon;
+                                                            return (
+                                                                <button
+                                                                    key={tab.key}
+                                                                    type="button"
+                                                                    className={`hq-code-tab-btn font-bold ${activeCustomCodeTab === tab.key ? "active" : ""}`}
+                                                                    onClick={() => setActiveCustomCodeTab(tab.key)}
+                                                                >
+                                                                    <TabIcon size={13} /> {tab.label}
+                                                                    {newCustomProblem[tab.key]?.trim() && <span className="hq-code-tab-dot" />}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <textarea
+                                                        name={activeCustomCodeTab}
+                                                        rows="6"
+                                                        className="code-textarea hq-code-tab-panel hq-textarea-input"
+                                                        value={newCustomProblem[activeCustomCodeTab]}
+                                                        onChange={(e) => setNewCustomProblem({ ...newCustomProblem, [activeCustomCodeTab]: e.target.value })}
+                                                    />
+                                                </div>
+
+                                                <div className="hq-input-group">
+                                                    <label className="font-bold">Allowed Languages for this Problem</label>
+                                                    <div className="lang-checkbox-grid">
+                                                        {["JAVA", "PYTHON", "CPP", "JAVASCRIPT"].map((lang) => {
+                                                            const isChecked = newCustomProblem.allowedLanguages.includes(lang);
+                                                            return (
+                                                                <div
+                                                                    key={lang}
+                                                                    className={`lang-check-card ${isChecked ? "checked" : ""}`}
+                                                                    onClick={() => {
+                                                                        const updated = isChecked
+                                                                            ? newCustomProblem.allowedLanguages.filter((l) => l !== lang)
+                                                                            : [...newCustomProblem.allowedLanguages, lang];
+                                                                        setNewCustomProblem({ ...newCustomProblem, allowedLanguages: updated });
+                                                                    }}
+                                                                >
+                                                                    {isChecked ? <CheckSquare size={13} className="text-red" /> : <Square size={13} />}
+                                                                    <span className="font-bold">{lang}</span>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+
+                                                <div className="hq-input-group">
+                                                    <div className="flex-row-header mb-1">
+                                                        <label className="font-bold">Test Cases ({newCustomProblem.testCases.length})</label>
+                                                        <button
+                                                            type="button"
+                                                            className="playground-icon-btn font-bold"
+                                                            onClick={handleAddTestCaseToCustomProb}
+                                                        >
+                                                            <Plus size={12} /> Add Test Case
+                                                        </button>
+                                                    </div>
+
+                                                    <div className="custom-testcases-scroll custom-scroll">
+                                                        {newCustomProblem.testCases.map((tc, tcIdx) => (
+                                                            <div key={tcIdx} className="custom-tc-card">
+                                                                <div className="flex-row-header mb-1">
+                                                                    <span className="pill-group-title font-bold">Test Case #{tcIdx + 1}</span>
+                                                                    {newCustomProblem.testCases.length > 1 && (
+                                                                        <button
+                                                                            type="button"
+                                                                            className="hq-search-clear-btn text-red"
+                                                                            onClick={() => handleRemoveTestCaseFromCustomProb(tcIdx)}
+                                                                        >
+                                                                            <Trash2 size={12} />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                                <div className="hq-form-row-twin">
+                                                                    <input
+                                                                        type="text"
+                                                                        placeholder="Input (STDIN)"
+                                                                        value={tc.input}
+                                                                        onChange={(e) => {
+                                                                            const updated = [...newCustomProblem.testCases];
+                                                                            updated[tcIdx].input = e.target.value;
+                                                                            setNewCustomProblem({ ...newCustomProblem, testCases: updated });
+                                                                        }}
+                                                                    />
+                                                                    <input
+                                                                        type="text"
+                                                                        placeholder="Expected Output (STDOUT)"
+                                                                        value={tc.expectedOutput}
+                                                                        onChange={(e) => {
+                                                                            const updated = [...newCustomProblem.testCases];
+                                                                            updated[tcIdx].expectedOutput = e.target.value;
+                                                                            setNewCustomProblem({ ...newCustomProblem, testCases: updated });
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                <button
+                                                    type="button"
+                                                    className="hq-submit-btn micro-btn mb-3 font-bold"
+                                                    onClick={handleAddCustomProblemToContest}
+                                                >
+                                                    <Plus size={13} /> Attach Custom Problem
+                                                </button>
+
+                                                {contestForm.customProblems.length > 0 && (
+                                                    <div className="added-custom-probs-list">
+                                                        <span className="pill-group-title font-bold">Added Custom Problems:</span>
+                                                        {contestForm.customProblems.map((cp, idx) => (
+                                                            <div key={cp.id} className="added-prob-chip">
+                                                                <span><strong>{cp.title}</strong> ({cp.difficulty}) — {cp.testCases.length} Test cases</span>
+                                                                <X size={13} className="chip-remove" onClick={() => handleRemoveCustomProblem(idx)} />
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {wizardStep === 4 && (
+                                    <div className="wizard-step-content animate-view-entry">
+                                        <h4 className="settings-sub-heading">Step 4: Confirmation & Invites</h4>
+
+                                        {contestForm.isPrivate && (
+                                            <div className="hq-input-group">
+                                                <label className="font-bold">Invited Candidate Emails</label>
+                                                <div className="email-add-row">
+                                                    <input
+                                                        type="email"
+                                                        placeholder="candidate@example.com"
+                                                        value={emailDraft}
+                                                        onChange={(e) => { setEmailDraft(e.target.value); setEmailDraftError(""); }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === "Enter") { e.preventDefault(); handleAddInviteEmail(); }
+                                                        }}
+                                                    />
+                                                    <button type="button" className="hq-submit-btn micro-btn font-bold" onClick={handleAddInviteEmail}>
+                                                        <Plus size={13} /> Add
+                                                    </button>
+                                                </div>
+                                                {emailDraftError && <span className="asm-field-hint email-error-hint"><X size={12} /> {emailDraftError}</span>}
+                                                <span className="asm-field-hint"><Mail size={12} /> Each candidate added below will receive their own unique access code by email once you publish or click "Send Email" on the assessment card.</span>
+
+                                                {contestForm.invitedEmailsList.length > 0 && (
+                                                    <div className="invited-email-table">
+                                                        <div className="invited-email-table-head">
+                                                            <span>#</span>
+                                                            <span>Email Address</span>
+                                                            <span></span>
+                                                        </div>
+                                                        {contestForm.invitedEmailsList.map((em, i) => (
+                                                            <div key={em} className="invited-email-table-row">
+                                                                <span className="font-mono text-dim">{i + 1}</span>
+                                                                <span className="font-bold text-dark">{em}</span>
+                                                                <button type="button" className="hq-search-clear-btn" onClick={() => handleRemoveInviteEmail(em)} title="Remove">
+                                                                    <Trash2 size={12} />
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <div className="contest-summary-preview">
+                                            <h5 className="font-bold">Summary Review</h5>
+                                            <ul>
+                                                <li><strong>Title:</strong> {contestForm.title || "—"}</li>
+                                                <li><strong>Schedule:</strong> {contestForm.startTime} to {contestForm.endTime}</li>
+                                                <li><strong>Duration Per Candidate:</strong> {contestForm.durationMinutes || "—"} minutes</li>
+                                                <li><strong>Access:</strong> {contestForm.isPrivate ? "Private (Invite Only)" : "Public"}</li>
+                                                {contestForm.isPrivate && <li><strong>Invited Candidates:</strong> {contestForm.invitedEmailsList.length}</li>}
+                                                <li><strong>Selected Library Problems:</strong> {contestForm.selectedProblemIds.length}</li>
+                                                <li><strong>Created Custom Problems:</strong> {contestForm.customProblems.length}</li>
+                                                <li><strong>Allowed Languages:</strong> {contestForm.allowedLanguages.join(", ")}</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="hq-form-footer-action justify-between">
+                                    {wizardStep > 1 ? (
+                                        <button type="button" className="hq-discard-btn font-bold" onClick={() => setWizardStep((prev) => prev - 1)}>
+                                            <ChevronLeft size={14} /> Back
+                                        </button>
+                                    ) : <div />}
+
+                                    {wizardStep < 4 && (
+                                        <button key="next-btn" type="button" className="hq-submit-btn font-bold" onClick={handleWizardNextStep}>
+                                            Next Step <ChevronRight size={14} />
+                                        </button>
+                                    )}
+                                    
+                                    {wizardStep === 4 && (
+                                        <button key="submit-btn" type="submit" className="hq-submit-btn font-bold" disabled={loading}>
+                                            {loading ? (editingContestId ? "Saving Changes..." : "Publishing Arena...") : (editingContestId ? "Save Changes" : "Publish Assessment")}
+                                        </button>
+                                    )}
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Modal */}
+            {isDeleteContestModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsDeleteContestModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <Trash2 size={15} />
+                                <h3>Delete Assessment</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteContestModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '24px', lineHeight: '1.6' }}>
+                                Are you sure you want to delete Assessment #{contestToDelete}? This will erase all participant data and submissions.
+                            </p>
+                            <div className="hq-form-footer-action">
+                                <button type="button" onClick={() => setIsDeleteContestModalOpen(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="button" className="hq-submit-btn font-bold" onClick={confirmDeleteContest}>
+                                    Delete Assessment
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* User Edit Modal */}
+            {isUserModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsUserModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame cert-inspect-modal-width" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <User size={15} />
+                                <h3>Edit Student Profile & Academic Details</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsUserModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+
+                        <div className="settings-frame-body custom-scroll">
+                            <form onSubmit={handleUserEditSubmit} className="hq-form-layout">
+                                <h4 className="settings-sub-heading">Primary Identity</h4>
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Full Name</label>
+                                        <input
+                                            type="text"
+                                            name="name"
+                                            required
+                                            value={selectedUser.name}
+                                            onChange={handleUserInputChange}
+                                        />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Username</label>
+                                        <input
+                                            type="text"
+                                            name="username"
+                                            required
+                                            value={selectedUser.username}
+                                            onChange={handleUserInputChange}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Email Address</label>
+                                        <input
+                                            type="email"
+                                            name="email"
+                                            required
+                                            value={selectedUser.email}
+                                            onChange={handleUserInputChange}
+                                        />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Phone Number</label>
+                                        <input
+                                            type="tel"
+                                            name="phone"
+                                            value={selectedUser.phone}
+                                            onChange={handleUserInputChange}
+                                            placeholder="+91 98765 43210"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Gender</label>
+                                        <select
+                                            name="gender"
+                                            value={selectedUser.gender}
+                                            onChange={handleUserInputChange}
+                                            className="hq-select-input"
+                                        >
+                                            <option value="">Select Gender</option>
+                                            <option value="Male">Male</option>
+                                            <option value="Female">Female</option>
+                                            <option value="Non-Binary">Non-Binary</option>
+                                            <option value="Prefer not to say">Prefer not to say</option>
+                                        </select>
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Date of Birth</label>
+                                        <input
+                                            type="date"
+                                            name="birthDate"
+                                            value={selectedUser.birthDate || ""}
+                                            onChange={handleUserInputChange}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label>Location</label>
+                                    <input
+                                        type="text"
+                                        name="location"
+                                        value={selectedUser.location}
+                                        onChange={handleUserInputChange}
+                                        placeholder="e.g. Nashik, Maharashtra"
+                                    />
+                                </div>
+
+                                <h4 className="settings-sub-heading" style={{ marginTop: '16px' }}>Academic Background</h4>
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Institution / College</label>
+                                        <input
+                                            type="text"
+                                            name="institution"
+                                            value={selectedUser.institution}
+                                            onChange={handleUserInputChange}
+                                            placeholder="e.g. K.K. Wagh Institute"
+                                        />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Degree / Course</label>
+                                        <input
+                                            type="text"
+                                            name="degree"
+                                            value={selectedUser.degree}
+                                            onChange={handleUserInputChange}
+                                            placeholder="e.g. B.Tech Computer Engineering"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Graduation Year</label>
+                                        <input
+                                            type="number"
+                                            name="graduationYear"
+                                            value={selectedUser.graduationYear}
+                                            onChange={handleUserInputChange}
+                                            placeholder="2027"
+                                        />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Preferred Primary Language</label>
+                                        <select
+                                            name="preferredLanguage"
+                                            value={selectedUser.preferredLanguage}
+                                            onChange={handleUserInputChange}
+                                            className="hq-select-input"
+                                        >
+                                            <option value="JAVA">Java</option>
+                                            <option value="PYTHON">Python</option>
+                                            <option value="CPP">C++</option>
+                                            <option value="JAVASCRIPT">JavaScript</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label>Skills & Tech Stack (comma separated)</label>
+                                    <input
+                                        type="text"
+                                        name="skills"
+                                        value={selectedUser.skills}
+                                        onChange={handleUserInputChange}
+                                        placeholder="Java, DSA, React, SQL"
+                                    />
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label>Bio / About Me</label>
+                                    <textarea
+                                        name="bio"
+                                        rows="2"
+                                        className="hq-textarea-input"
+                                        value={selectedUser.bio}
+                                        onChange={handleUserInputChange}
+                                        placeholder="Brief user intro..."
+                                    />
+                                </div>
+
+                                <h4 className="settings-sub-heading" style={{ marginTop: '12px' }}>Social Links</h4>
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label><Github size={12} className="inline-spacer"/>GitHub Profile URL</label>
+                                        <input
+                                            type="url"
+                                            name="githubUrl"
+                                            value={selectedUser.githubUrl}
+                                            onChange={handleUserInputChange}
+                                            placeholder="https://github.com/username"
+                                        />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label><Linkedin size={12} className="inline-spacer"/>LinkedIn Profile URL</label>
+                                        <input
+                                            type="url"
+                                            name="linkedinUrl"
+                                            value={selectedUser.linkedinUrl}
+                                            onChange={handleUserInputChange}
+                                            placeholder="https://linkedin.com/in/username"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label><Globe size={12} className="inline-spacer"/>Portfolio / Website URL</label>
+                                    <input
+                                        type="url"
+                                        name="portfolioUrl"
+                                        value={selectedUser.portfolioUrl}
+                                        onChange={handleUserInputChange}
+                                        placeholder="https://yourportfolio.dev"
+                                    />
+                                </div>
+
+                                <div className="hq-form-footer-action">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsUserModalOpen(false)}
+                                        className="hq-discard-btn font-bold"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button type="submit" className="hq-submit-btn font-bold">
+                                        Save Changes
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* TICKET INSPECTION & RESPONSE MODAL */}
+            {selectedTicket && (
+                <div className="admin-modal-backdrop" onClick={() => setSelectedTicket(null)}>
+                    <div className="admin-modal-card hq-settings-card-frame ticket-thread-modal-width" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <MessageSquare size={16} />
+                                <h3>{selectedTicket.ticketId || `Ticket #${selectedTicket.id}`}</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setSelectedTicket(null)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+
+                        <div className="settings-frame-body ticket-thread-body custom-scroll">
+                            <div className="ticket-thread-meta-row">
+                                <span className={`ticket-status-badge status-${selectedTicket.status?.toLowerCase()}`}>{selectedTicket.status}</span>
+                                <span className="diff-pill font-bold ticket-category-pill">{selectedTicket.category}</span>
+                                <span className="ticket-card-date"><Calendar size={11} className="inline-spacer" />Opened {new Date(selectedTicket.createdAt).toLocaleString()}</span>
+                            </div>
+
+                            <h4 className="ticket-thread-subject">{selectedTicket.subject}</h4>
+
+                            <div className="ticket-thread-list">
+                                <div className="ticket-msg-bubble user-bubble">
+                                    <div className="ticket-msg-header">
+                                        <span className="avatar-placeholder micro-avatar">{selectedTicket.username?.charAt(0).toUpperCase() || "U"}</span>
+                                        <div>
+                                            <strong>@{selectedTicket.username}</strong>
+                                            <span className="ticket-msg-time">{new Date(selectedTicket.createdAt).toLocaleString()}</span>
+                                        </div>
+                                    </div>
+                                    <p>{selectedTicket.description}</p>
+                                </div>
+
+                                {/* Show existing admin response as a bubble if it exists AND the ticket is closed/resolved */}
+                                {(selectedTicket.status === "RESOLVED" || selectedTicket.status === "CLOSED") && selectedTicket.adminResponse && (
+                                    <div className="ticket-msg-bubble support-bubble">
+                                        <div className="ticket-msg-header">
+                                            <span className="avatar-placeholder micro-avatar support-avatar"><LifeBuoy size={14} /></span>
+                                            <div>
+                                                <strong>CodeXO Support</strong>
+                                                <span className="ticket-msg-time">
+                                                    {selectedTicket.resolvedAt ? new Date(selectedTicket.resolvedAt).toLocaleString() : "Response Sent"}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <p>{selectedTicket.adminResponse}</p>
+                                        <span className="ticket-resolved-tag"><CheckCircle2 size={12} className="inline-spacer" />Ticket {selectedTicket.status === "CLOSED" ? "closed" : "resolved"}</span>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Admin Action Box for Response & Status Update */}
+                            <div className="ticket-message-box" style={{ marginTop: '8px', backgroundColor: '#ffffff', padding: '20px', border: '1px solid #e4e4e7', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}>
+                                <h4 className="settings-sub-heading" style={{ marginBottom: '16px' }}>Manage Ticket Resolution</h4>
+                                
+                                <div className="hq-input-group mb-3">
+                                    <label className="font-bold">Admin Response / Notes (Optional)</label>
+                                    <textarea
+                                        rows="4"
+                                        className="hq-textarea-input code-font"
+                                        style={{ fontSize: '13px', lineHeight: '1.6' }}
+                                        placeholder="Type your message to the candidate or resolution notes here..."
+                                        value={adminReplyText}
+                                        onChange={(e) => setAdminReplyText(e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="hq-input-group mb-0">
+                                    <label className="font-bold">Update Ticket Status</label>
+                                    <select
+                                        className="hq-select-input font-bold"
+                                        value={editTicketStatus}
+                                        onChange={(e) => setEditTicketStatus(e.target.value)}
+                                    >
+                                        <option value="OPEN">Open</option>
+                                        <option value="IN_PROGRESS">In Progress</option>
+                                        <option value="RESOLVED">Resolved</option>
+                                        <option value="CLOSED">Closed</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="hq-form-footer-action justify-between" style={{ padding: '16px 24px', backgroundColor: '#fafafa', borderTop: '1px solid #e4e4e7' }}>
+                            <span className="asm-field-hint">Last updated: {new Date(selectedTicket.updatedAt || selectedTicket.createdAt).toLocaleString()}</span>
+                            <div className="flex-cell-center gap-2">
+                                <button type="button" className="hq-discard-btn font-bold" onClick={() => setSelectedTicket(null)}>Cancel</button>
+                                <button 
+                                    type="button" 
+                                    className="hq-submit-btn font-bold flex-cell-center gap-1" 
+                                    disabled={updatingTicket}
+                                    onClick={submitTicketUpdate}
+                                >
+                                    {updatingTicket ? <RefreshCw size={14} className="spinning inline-spacer" /> : <CheckCircle2 size={14} className="inline-spacer" />}
+                                    {updatingTicket ? "Saving..." : "Save Changes"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {isDeleteModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsDeleteModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <UserX size={15} />
+                                <h3>Confirm Deletion</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '24px', lineHeight: '1.6' }}>
+                                Are you sure you want to delete this user? This action is permanent and cannot be undone.
+                            </p>
+                            <div className="hq-form-footer-action">
+                                <button type="button" onClick={() => setIsDeleteModalOpen(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="button" className="hq-submit-btn font-bold" onClick={confirmDeleteUser}>
+                                    Delete User
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {isDeleteProblemModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsDeleteProblemModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <Trash2 size={15} />
+                                <h3>Confirm Deletion</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteProblemModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '24px', lineHeight: '1.6' }}>
+                                Are you sure you want to delete this problem? All associated test cases and submissions will also be deleted.
+                            </p>
+                            <div className="hq-form-footer-action">
+                                <button type="button" onClick={() => setIsDeleteProblemModalOpen(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="button" className="hq-submit-btn font-bold" onClick={confirmDeleteProblem}>
+                                    Delete Problem
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {isDeleteTicketModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsDeleteTicketModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <Trash2 size={15} />
+                                <h3>Delete Support Ticket</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteTicketModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '24px', lineHeight: '1.6' }}>
+                                Are you sure you want to completely remove this ticket? This action is permanent.
+                            </p>
+                            <div className="hq-form-footer-action">
+                                <button type="button" onClick={() => setIsDeleteTicketModalOpen(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="button" className="hq-submit-btn font-bold" onClick={confirmDeleteTicket}>
+                                    Delete Ticket
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* BULK DELETE MODALS */}
+            {isBulkDeleteProblemModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsBulkDeleteProblemModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <Trash2 size={15} />
+                                <h3>Confirm Bulk Deletion</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteProblemModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '24px', lineHeight: '1.6' }}>
+                                You're about to permanently delete <strong>{selectedProblemIds.size}</strong> problem(s). All associated submissions and test cases will also be removed.
+                            </p>
+                            <div className="hq-form-footer-action">
+                                <button type="button" onClick={() => setIsBulkDeleteProblemModalOpen(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="button" className="hq-submit-btn font-bold" disabled={bulkDeleting} onClick={confirmBulkDeleteProblems}>
+                                    {bulkDeleting ? "Deleting..." : `Delete ${selectedProblemIds.size} Problem(s)`}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {isBulkDeleteUserModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsBulkDeleteUserModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <UserX size={15} />
+                                <h3>Confirm Bulk Deletion</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteUserModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '24px', lineHeight: '1.6' }}>
+                                You're about to permanently delete <strong>{selectedUserIds.size}</strong> user account(s). This action cannot be undone.
+                            </p>
+                            <div className="hq-form-footer-action">
+                                <button type="button" onClick={() => setIsBulkDeleteUserModalOpen(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="button" className="hq-submit-btn font-bold" disabled={bulkDeleting} onClick={confirmBulkDeleteUsers}>
+                                    {bulkDeleting ? "Deleting..." : `Delete ${selectedUserIds.size} User(s)`}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {isBulkDeleteTicketModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsBulkDeleteTicketModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <Trash2 size={15} />
+                                <h3>Confirm Bulk Deletion</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteTicketModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '24px', lineHeight: '1.6' }}>
+                                You're about to permanently delete <strong>{selectedTicketIds.size}</strong> support ticket(s). This action cannot be undone.
+                            </p>
+                            <div className="hq-form-footer-action">
+                                <button type="button" onClick={() => setIsBulkDeleteTicketModalOpen(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="button" className="hq-submit-btn font-bold" disabled={bulkDeleting} onClick={confirmBulkDeleteTickets}>
+                                    {bulkDeleting ? "Deleting..." : `Delete ${selectedTicketIds.size} Ticket(s)`}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+        </div>
+    );
+}
+
+function SkeletonRows({ columns, template }) {
+    return (
+        <div className="hq-skeleton-wrap">
+            {Array.from({ length: 6 }).map((_, rowIdx) => (
+                <div key={rowIdx} className={`hq-table-row ${template}`}>
+                    {Array.from({ length: columns }).map((__, colIdx) => (
+                        <div key={colIdx} className="cell-aligned">
+                            <span className="hq-skeleton-block" style={{ width: `${55 + ((rowIdx + colIdx) % 4) * 10}%` }} />
+                        </div>
+                    ))}
+                </div>
+            ))}
+        </div>
+    );
+}
+
+export default AdminDashboard;

@@ -1,0 +1,30 @@
+# ==========================================
+# React Frontend Overrides
+# ==========================================
+**/ReactFrontend/node_modules/
+**/ReactFrontend/dist/
+**/ReactFrontend/build/
+**/ReactFrontend/.env*
+**/ReactFrontend/.eslintcache
+
+# ==========================================
+# Spring Boot Backend Overrides
+# ==========================================
+**/SpringBackend/target/
+**/SpringBackend/.mvn/
+**/SpringBackend/*.jar
+**/SpringBackend/*.war
+**/SpringBackend/.env*
+
+# ==========================================
+# IDE & System Specific junk files
+# ==========================================
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db

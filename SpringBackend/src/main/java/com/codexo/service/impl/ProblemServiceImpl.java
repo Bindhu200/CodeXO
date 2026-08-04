@@ -1,0 +1,157 @@
+package com.codexo.service.impl;
+
+import com.codexo.dto.ProblemDto;
+import com.codexo.entity.Problem;
+import com.codexo.entity.TestCase;
+import com.codexo.exception.ResourceNotFoundException;
+import com.codexo.repository.ProblemRepository;
+import com.codexo.service.ProblemService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@Transactional
+public class ProblemServiceImpl implements ProblemService {
+
+    private final ProblemRepository problemRepository;
+
+    public ProblemServiceImpl(ProblemRepository problemRepository) {
+        this.problemRepository = problemRepository;
+    }
+
+    @Override
+    public List<ProblemDto> getAllProblems() {
+        return problemRepository.findAll().stream()
+                .map(this::mapToDto)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<ProblemDto> getProblemsByTopic(String topic) {
+        return problemRepository.findByTopic(topic).stream()
+                .map(this::mapToDto)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public ProblemDto getProblemById(Long id) {
+        Problem problem = problemRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Problem not found with id: " + id));
+        return mapToDto(problem);
+    }
+
+    @Override
+    public ProblemDto createProblem(ProblemDto problemDto) {
+        Problem problem = mapToEntity(problemDto);
+        problem.setCreatedAt(LocalDateTime.now());
+        problem.setUpdatedAt(LocalDateTime.now());
+        
+        if (problemDto.getSampleInput() != null || problemDto.getSampleOutput() != null) {
+            TestCase sampleCase = new TestCase();
+            sampleCase.setProblem(problem);
+            sampleCase.setInput(problemDto.getSampleInput() != null ? problemDto.getSampleInput() : "");
+            sampleCase.setExpectedOutput(problemDto.getSampleOutput() != null ? problemDto.getSampleOutput() : "");
+            sampleCase.setSample(true);
+            sampleCase.setHidden(false);
+
+            List<TestCase> testCases = new ArrayList<>();
+            testCases.add(sampleCase);
+            problem.setTestCases(testCases);
+        }
+
+        Problem savedProblem = problemRepository.save(problem);
+        return mapToDto(savedProblem);
+    }
+
+    @Override
+    public ProblemDto updateProblem(Long id, ProblemDto problemDto) {
+        Problem problem = problemRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Problem not found with id: " + id));
+
+        problem.setTitle(problemDto.getTitle());
+        problem.setDescription(problemDto.getDescription());
+        problem.setDifficulty(problemDto.getDifficulty());
+        problem.setTopic(problemDto.getTopic());
+        problem.setStarterCodeJava(problemDto.getStarterCodeJava());
+        problem.setStarterCodeCpp(problemDto.getStarterCodeCpp());
+        problem.setStarterCodePython(problemDto.getStarterCodePython());
+        problem.setStarterCodeJavaScript(problemDto.getStarterCodeJavaScript());
+        problem.setConstraints(problemDto.getConstraints());
+        problem.setInputFormat(problemDto.getInputFormat());
+        problem.setOutputFormat(problemDto.getOutputFormat());
+        problem.setEditorial(problemDto.getEditorial());
+        problem.setHint(problemDto.getHint()); 
+        problem.setSampleInput(problemDto.getSampleInput());
+        problem.setSampleOutput(problemDto.getSampleOutput());
+        problem.setUpdatedAt(LocalDateTime.now());
+
+        problem.getTestCases().clear();
+        if (problemDto.getSampleInput() != null || problemDto.getSampleOutput() != null) {
+            TestCase sampleCase = new TestCase();
+            sampleCase.setProblem(problem);
+            sampleCase.setInput(problemDto.getSampleInput() != null ? problemDto.getSampleInput() : "");
+            sampleCase.setExpectedOutput(problemDto.getSampleOutput() != null ? problemDto.getSampleOutput() : "");
+            sampleCase.setSample(true);
+            sampleCase.setHidden(false);
+            
+            problem.getTestCases().add(sampleCase);
+        }
+
+        Problem updatedProblem = problemRepository.save(problem);
+        return mapToDto(updatedProblem);
+    }
+
+    @Override
+    public void deleteProblem(Long id) {
+        Problem problem = problemRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Problem not found with id: " + id));
+        problemRepository.delete(problem);
+    }
+
+    private ProblemDto mapToDto(Problem problem) {
+        ProblemDto dto = new ProblemDto();
+        dto.setId(problem.getId());
+        dto.setTitle(problem.getTitle());
+        dto.setDescription(problem.getDescription());
+        dto.setDifficulty(problem.getDifficulty());
+        dto.setTopic(problem.getTopic());
+        dto.setStarterCodeJava(problem.getStarterCodeJava());
+        dto.setStarterCodeCpp(problem.getStarterCodeCpp());
+        dto.setStarterCodePython(problem.getStarterCodePython());
+        dto.setStarterCodeJavaScript(problem.getStarterCodeJavaScript());
+        dto.setConstraints(problem.getConstraints());
+        dto.setInputFormat(problem.getInputFormat());
+        dto.setOutputFormat(problem.getOutputFormat());
+        dto.setEditorial(problem.getEditorial());
+        dto.setHint(problem.getHint()); 
+        dto.setSampleInput(problem.getSampleInput());
+        dto.setSampleOutput(problem.getSampleOutput());
+        dto.setCreatedAt(problem.getCreatedAt());
+        dto.setUpdatedAt(problem.getUpdatedAt());
+        return dto;
+    }
+
+    private Problem mapToEntity(ProblemDto dto) {
+        Problem entity = new Problem();
+        entity.setTitle(dto.getTitle());
+        entity.setDescription(dto.getDescription());
+        entity.setDifficulty(dto.getDifficulty());
+        entity.setTopic(dto.getTopic());
+        entity.setStarterCodeJava(dto.getStarterCodeJava());
+        entity.setStarterCodeCpp(dto.getStarterCodeCpp());
+        entity.setStarterCodePython(dto.getStarterCodePython());
+        entity.setStarterCodeJavaScript(dto.getStarterCodeJavaScript());
+        entity.setConstraints(dto.getConstraints());
+        entity.setInputFormat(dto.getInputFormat());
+        entity.setOutputFormat(dto.getOutputFormat());
+        entity.setEditorial(dto.getEditorial());
+        entity.setHint(dto.getHint()); 
+        entity.setSampleInput(dto.getSampleInput());
+        entity.setSampleOutput(dto.getSampleOutput());
+        return entity;
+    }
+}

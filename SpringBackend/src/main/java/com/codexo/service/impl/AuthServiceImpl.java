@@ -1,0 +1,190 @@
+package com.codexo.service.impl;
+
+import com.codexo.dto.*;
+import com.codexo.entity.User;
+import com.codexo.enums.Role;
+import com.codexo.exception.InvalidCredentialsException;
+import com.codexo.exception.ResourceAlreadyExistsException;
+import com.codexo.exception.ResourceNotFoundException;
+import com.codexo.repository.UserRepository;
+import com.codexo.security.JwtUtil;
+import com.codexo.service.AuthService;
+import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
+import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
+import com.google.api.client.http.javanet.NetHttpTransport;
+import com.google.api.client.json.gson.GsonFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Random;
+import java.util.UUID;
+
+@Service
+public class AuthServiceImpl implements AuthService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtUtil jwtUtil;
+    private final JavaMailSender mailSender;
+
+    @Value("${google.client.id:YOUR_GOOGLE_CLIENT_ID}")
+    private String googleClientId;
+
+    public AuthServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtil jwtUtil, JavaMailSender mailSender) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtUtil = jwtUtil;
+        this.mailSender = mailSender;
+    }
+
+    @Override
+    public AuthResponse register(RegisterRequest request) {
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new ResourceAlreadyExistsException("Email already exists");
+        }
+
+        if (userRepository.existsByUsername(request.getUsername())) {
+            throw new ResourceAlreadyExistsException("Username already exists");
+        }
+
+        User user = new User();
+        user.setFullName(request.getFullName());
+        user.setUsername(request.getUsername());
+        user.setEmail(request.getEmail());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setRole(request.getRole() != null ? request.getRole() : Role.USER);
+        user.setActive(true);
+        user.setCreatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now());
+
+        User savedUser = userRepository.save(user);
+        String token = jwtUtil.generateToken(savedUser.getEmail());
+
+        return new AuthResponse(token, mapToDto(savedUser));
+    }
+
+    @Override
+    public AuthResponse login(LoginRequest request) {
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new InvalidCredentialsException("Invalid email or password");
+        }
+
+        if (!user.isActive()) {
+            throw new InvalidCredentialsException("Your account is inactive");
+        }
+
+        String token = jwtUtil.generateToken(user.getEmail());
+
+        return new AuthResponse(token, mapToDto(user));
+    }
+
+    @Override
+    public AuthResponse googleLogin(GoogleLoginRequest request) {
+        try {
+            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), new GsonFactory())
+                    .setAudience(Collections.singletonList(googleClientId))
+                    .build();
+
+            GoogleIdToken idToken = verifier.verify(request.getIdToken());
+            if (idToken == null) {
+                throw new InvalidCredentialsException("Invalid Google ID token");
+            }
+
+            GoogleIdToken.Payload payload = idToken.getPayload();
+            String email = payload.getEmail();
+            String name = (String) payload.get("name");
+            String googleSub = payload.getSubject();
+
+            User user = userRepository.findByEmail(email).orElseGet(() -> {
+                User newUser = new User();
+                newUser.setEmail(email);
+                newUser.setFullName(name != null ? name : "Google User");
+                
+                // Auto-generate unique username
+                String baseUsername = email.split("@")[0];
+                String uniqueUsername = baseUsername;
+                int suffix = 1;
+                while (userRepository.existsByUsername(uniqueUsername)) {
+                    uniqueUsername = baseUsername + suffix++;
+                }
+
+                newUser.setUsername(uniqueUsername);
+                newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString())); // Random password
+                newUser.setRole(Role.USER);
+                newUser.setGoogleId(googleSub);
+                newUser.setActive(true);
+                newUser.setCreatedAt(LocalDateTime.now());
+                newUser.setUpdatedAt(LocalDateTime.now());
+                return userRepository.save(newUser);
+            });
+
+            if (!user.isActive()) {
+                throw new InvalidCredentialsException("Your account is inactive");
+            }
+
+            String token = jwtUtil.generateToken(user.getEmail());
+            return new AuthResponse(token, mapToDto(user));
+
+        } catch (Exception e) {
+            throw new InvalidCredentialsException("Failed to authenticate with Google: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public void sendForgotPasswordOtp(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("No account found with email: " + email));
+
+        String otp = String.format("%06d", new Random().nextInt(900000) + 100000);
+        user.setResetOtp(otp);
+        user.setOtpExpiry(LocalDateTime.now().plusMinutes(10)); // 10 minute expiration
+        userRepository.save(user);
+
+        // Send OTP Email via Gmail SMTP
+        SimpleMailMessage mailMessage = new SimpleMailMessage();
+        mailMessage.setTo(email);
+        mailMessage.setSubject("CodeXO Password Reset OTP");
+        mailMessage.setText("Your Password Reset OTP is: " + otp + "\n\nThis OTP is valid for 10 minutes.");
+        mailSender.send(mailMessage);
+    }
+
+    @Override
+    public void resetPassword(ResetPasswordRequest request) {
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (user.getResetOtp() == null || !user.getResetOtp().equals(request.getOtp())) {
+            throw new InvalidCredentialsException("Invalid OTP Code");
+        }
+
+        if (user.getOtpExpiry().isBefore(LocalDateTime.now())) {
+            throw new InvalidCredentialsException("OTP has expired. Please request a new one.");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setResetOtp(null);
+        user.setOtpExpiry(null);
+        userRepository.save(user);
+    }
+
+    private UserDto mapToDto(User user) {
+        UserDto dto = new UserDto();
+        dto.setId(user.getId());
+        dto.setUsername(user.getUsername());
+        dto.setEmail(user.getEmail());
+        dto.setFullName(user.getFullName());
+        dto.setRole(user.getRole());
+        dto.setActive(user.isActive());
+        dto.setCreatedAt(user.getCreatedAt());
+        dto.setUpdatedAt(user.getUpdatedAt());
+        return dto;
+    }
+}

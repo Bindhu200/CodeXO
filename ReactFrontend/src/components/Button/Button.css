@@ -1,0 +1,28 @@
+.custom-button-modern {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 8px;
+    background-color: #18181b;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.1s, opacity 0.2s, box-shadow 0.2s;
+}
+
+.custom-button-modern:hover:not(:disabled) {
+    background-color: #ef4444;
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25);
+}
+
+.custom-button-modern:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+.custom-button-modern:disabled {
+    background-color: #e4e4e7;
+    color: #a1a1aa;
+    cursor: not-allowed;
+    transform: none;
+}

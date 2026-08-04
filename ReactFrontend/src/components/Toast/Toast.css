@@ -1,0 +1,124 @@
+.toast-modern-container {
+    position: fixed;
+    top: 32px;
+    right: 32px;
+    min-width: 320px;
+    max-width: 440px;
+    background-color: #ffffff;
+    border-radius: 10px;
+    padding: 16px 20px;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.06), 0 10px 10px -5px rgba(0, 0, 0, 0.03);
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+    font-family: 'Inter', sans-serif;
+}
+
+.toast-modern-container.success {
+    border: 1px solid rgba(22, 163, 74, 0.15);
+    background-color: #ffffff;
+}
+
+.toast-modern-container.error {
+    border: 1px solid rgba(220, 38, 38, 0.15);
+    background-color: #ffffff;
+}
+
+.toast-modern-container.info {
+    border: 1px solid rgba(217, 119, 6, 0.15);
+    background-color: #ffffff;
+}
+
+.toast-content-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.toast-status-icon {
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.toast-modern-container.success .toast-status-icon {
+    color: #16a34a;
+}
+
+.toast-modern-container.error .toast-status-icon {
+    color: #dc2626;
+}
+
+.toast-modern-container.info .toast-status-icon {
+    color: #d97706;
+}
+
+.toast-message-payload {
+    color: #18181b;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    margin: 0;
+}
+
+.toast-progress-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    width: 100%;
+}
+
+.success .toast-progress-bar {
+    background-color: #16a34a;
+}
+
+.error .toast-progress-bar {
+    background-color: #dc2626;
+}
+
+.info .toast-progress-bar {
+    background-color: #d97706;
+}
+
+.toast-modern-container.visible {
+    animation: toastSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.toast-modern-container.visible .toast-progress-bar {
+    animation: progressDeplete 4000ms linear forwards;
+}
+
+.toast-modern-container.hidden {
+    animation: toastSlideOut 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes toastSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-20px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes toastSlideOut {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-10px) scale(0.95);
+    }
+}
+
+@keyframes progressDeplete {
+    from { width: 100%; }
+    to { width: 0%; }
+}

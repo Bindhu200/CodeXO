@@ -1,0 +1,395 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+/* --- GLOBALS & UTILS --- */
+.text-red { color: #ef4444; }
+.text-green { color: #16a34a; }
+.text-dim { color: #71717a; }
+.inline-spacer { margin-right: 6px; }
+.flex-cell-center { display: flex; align-items: center; justify-content: center; }
+.mb-2 { margin-bottom: 8px; }
+.mt-3 { margin-top: 12px; }
+
+/* --- BASE LAYOUT --- */
+.lobby-root-frame {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    width: 100vw;
+    background-color: #f4f4f5; 
+    padding: 16px;
+    box-sizing: border-box;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    overflow: hidden; /* NO SCROLLING ON WINDOW */
+}
+
+/* --- MAIN CARD (Flexible auto-height within limits) --- */
+.lobby-wizard-card {
+    background-color: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 680px;
+    min-height: 560px;
+    max-height: 92vh; /* Prevents blowing past screen height on small monitors */
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+}
+
+/* --- HEADER SECTION --- */
+.lobby-card-header {
+    padding: 24px 28px 0 28px;
+    background-color: #ffffff;
+    border-bottom: 1px solid #e4e4e7;
+    flex-shrink: 0; 
+}
+
+.header-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px; 
+}
+
+.hq-back-btn {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: none; border: none; color: #71717a;
+    font-size: 11.5px; font-weight: 700; cursor: pointer;
+    padding: 0; transition: color 0.2s; text-transform: uppercase; letter-spacing: 0.03em;
+}
+.hq-back-btn:hover { color: #18181b; }
+
+.status-indicator { display: flex; align-items: center; }
+.status-badge {
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 6px;
+    font-size: 10px; font-weight: 800; text-transform: uppercase;
+}
+.status-badge.live { background-color: #18181b; color: #16a34a; }
+.status-badge.upcoming { background-color: #18181b; color: #ffffff; }
+.status-badge.ended { background-color: #f4f4f5; color: #71717a; border: 1px solid #e4e4e7; }
+.timer-mono { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #ef4444; }
+
+.header-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px; 
+}
+.header-title-row h1 {
+    font-size: 22px; 
+    font-weight: 800;
+    color: #18181b;
+    margin: 0;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.giant-badge {
+    font-size: 10px; 
+    font-weight: 800;
+    padding: 5px 10px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    text-transform: uppercase;
+    flex-shrink: 0;
+}
+.giant-badge.public { color: #16a34a; background: rgba(22, 163, 74, 0.1); border: 1px solid rgba(22, 163, 74, 0.2); }
+.giant-badge.private { color: #ef4444; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); }
+
+/* STEPPER UI */
+.wizard-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 16px;
+}
+.w-step { 
+    display: flex; align-items: center; gap: 8px; 
+    color: #a1a1aa; font-weight: 700; font-size: 11.5px; 
+    transition: color 0.3s;
+}
+.w-step.active { color: #18181b; }
+.w-step-circle {
+    width: 22px; height: 22px; border-radius: 50%; background-color: #f4f4f5;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; color: #71717a;
+    transition: all 0.3s; font-weight: 800; border: 2px solid transparent;
+}
+.w-step.active .w-step-circle { background-color: #ffffff; color: #ef4444; border-color: #ef4444; }
+.w-step.completed .w-step-circle { background-color: #ef4444; color: #ffffff; border-color: #ef4444; }
+
+.w-line { flex-grow: 1; height: 2px; background-color: #f4f4f5; margin: 0 12px; transition: background-color 0.3s; }
+.w-line.active { background-color: #ef4444; }
+
+/* --- BODY SECTION (Allows scrolling internal panes) --- */
+.lobby-card-body {
+    flex: 1; 
+    background-color: #fafafa;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden; /* Only pane-content scrolls */
+    min-height: 0; /* allow child flex scroll areas to actually shrink */
+}
+
+.lobby-alert-banner {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    background-color: rgba(220, 38, 38, 0.05);
+    color: #dc2626;
+    border-bottom: 1px solid rgba(220, 38, 38, 0.2);
+    padding: 10px 24px;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 10;
+    animation: slideDown 0.2s ease-out;
+}
+
+/* Converted to standard flex layout rather than position: absolute */
+.wizard-pane {
+    flex: 1;
+    padding: 24px 28px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden; 
+    min-height: 0; /* critical: lets .pane-content actually scroll instead of overflowing the card */
+}
+
+.pane-header { margin-bottom: 16px; flex-shrink: 0; }
+.pane-header h3 { margin: 0 0 4px 0; font-size: 18px; font-weight: 800; color: #18181b; }
+.pane-header p { margin: 0; color: #71717a; font-size: 12px; font-weight: 600;}
+
+/* Now scrollable so content never gets clipped or pushed off-screen */
+.pane-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding-right: 4px; /* Space for scrollbar */
+    min-height: 0;
+}
+/* Scrollbar styling for a cleaner look */
+.pane-content::-webkit-scrollbar { width: 6px; }
+.pane-content::-webkit-scrollbar-thumb { background-color: #d4d4d8; border-radius: 4px; }
+
+/* STEP 1 SPECIFICS */
+.info-grid-2x2 {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+}
+.info-tile {
+    background-color: #ffffff; border: 1px solid #e4e4e7;
+    padding: 14px; border-radius: 8px; display: flex; align-items: center; gap: 12px;
+}
+.tile-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.tile-icon.red-bg { background-color: rgba(239, 68, 68, 0.1); }
+.tile-icon.gray-bg { background-color: #f4f4f5; }
+.tile-text { display: flex; flex-direction: column; gap: 2px; }
+.tile-text label { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #71717a; letter-spacing: 0.03em; }
+.tile-text strong { font-size: 13px; color: #18181b; font-weight: 800; }
+
+.terminal-state-box {
+    background-color: #fffbeb; border: 1px solid #fde68a;
+    padding: 14px; border-radius: 8px; display: flex; align-items: center; gap: 12px; color: #92400e;
+}
+.terminal-state-box strong { display: block; font-size: 13px; font-weight: 800; }
+.terminal-state-box span { font-size: 11.5px; font-weight: 600; }
+
+/* STEP 2 SPECIFICS */
+.centered-content { justify-content: center; align-items: center; }
+.auth-success-box {
+    text-align: center; display: flex; flex-direction: column; align-items: center;
+    background: #ffffff; border: 1px solid #e4e4e7; padding: 32px; border-radius: 12px; width: 100%; max-width: 400px;
+}
+.auth-success-box h3 { margin: 0 0 6px 0; font-size: 16px; font-weight: 800; color: #18181b; }
+.auth-success-box p { margin: 0; font-size: 12px; color: #71717a; font-weight: 600; }
+
+.private-auth-form {
+    width: 100%; max-width: 440px; background: #ffffff; border: 1px solid #e4e4e7; 
+    border-radius: 12px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+}
+.auth-user-lock {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: #f4f4f5; padding: 10px; border-radius: 8px; font-size: 12px; font-weight: 700; color: #52525b; margin-bottom: 20px;
+}
+.passkey-input-wrapper { display: flex; flex-direction: column; gap: 6px; }
+.passkey-input-wrapper label { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #18181b; }
+.input-with-icon { position: relative; }
+.input-with-icon .icon-left { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #a1a1aa; }
+.hq-passkey-input {
+    width: 100%; padding: 12px 14px 12px 38px; font-size: 14px; font-family: 'JetBrains Mono', monospace; font-weight: 700;
+    border: 1px solid #e4e4e7; border-radius: 8px; box-sizing: border-box; background: #fafafa; transition: 0.2s; color: #18181b;
+}
+.hq-passkey-input:focus { outline: none; border-color: #ef4444; background: #ffffff; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1); }
+.input-hint { font-size: 11px; color: #a1a1aa; font-weight: 600; margin-top: 4px; }
+
+/* STEP 3 SPECIFICS — camera preview reworked so a full face fits, not just eyes */
+.hardware-content { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+
+.video-preview-shell {
+    display: flex;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.video-preview-wrapper {
+    background-color: #18181b;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 360px;          /* tall-ish box instead of a thin full-width strip */
+    aspect-ratio: 4 / 3;       /* portrait-leaning ratio shows the whole face, not a sliver */
+    position: relative;
+    overflow: hidden;
+    border: 1px solid #27272a;
+}
+.video-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: #a1a1aa;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    padding: 16px;
+    z-index: 2;                /* always sits above the <video>, so the button never gets buried */
+}
+.hw-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 30%;  /* keep the frame centered on the face, not the chest */
+    transform: scaleX(-1);
+    display: block;
+}
+.hw-video.hidden { visibility: hidden; position: absolute; }
+.hw-overlay-tags { position: absolute; top: 10px; left: 10px; z-index: 2; }
+.hw-tag { background: rgba(0,0,0,0.6); color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; display: flex; align-items: center; gap: 6px; backdrop-filter: blur(4px);}
+.pulse-dot-small { width: 6px; height: 6px; background-color: #ef4444; border-radius: 50%; animation: blink 1.5s infinite; }
+
+.hardware-status-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hw-status-pill {
+    display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px; border: 1px solid #e4e4e7; background: #ffffff;
+}
+.hw-status-pill svg { flex-shrink: 0; }
+.hw-status-pill div { display: flex; flex-direction: column; gap: 2px; }
+.hw-status-pill strong { font-size: 12.5px; font-weight: 800; color: #18181b; }
+.hw-status-pill span { font-size: 11px; font-weight: 600; color: #71717a; }
+.hw-status-pill.success { border-color: rgba(22, 163, 74, 0.3); background: rgba(22, 163, 74, 0.03); }
+.hw-status-pill.success svg { color: #16a34a; }
+.hw-status-pill.pending { border-color: rgba(244, 63, 94, 0.3); background: rgba(244, 63, 94, 0.03); }
+.hw-status-pill.pending svg { color: #f43f5e; }
+
+/* STEP 4 SPECIFICS — rules list scrolls on its own, checkbox is pinned outside
+   the scroll area so it is always visible and never gets pushed off-screen */
+.rules-content { display: flex; flex-direction: column; }
+.strict-rules-list { display: flex; flex-direction: column; gap: 12px; }
+.rule-item {
+    display: flex; gap: 14px; padding: 16px; background-color: #ffffff;
+    border: 1px solid #e4e4e7; border-radius: 10px; align-items: flex-start;
+}
+.rule-icon {
+    width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background-color: rgba(239, 68, 68, 0.1); color: #ef4444;
+}
+.rule-text { display: flex; flex-direction: column; gap: 4px; }
+.rule-text strong { font-size: 13px; color: #18181b; font-weight: 800; }
+.rule-text span { font-size: 11.5px; color: #52525b; line-height: 1.5; font-weight: 600;}
+
+/* Pinned footer element inside the pane — sibling of .pane-content, not a child,
+   so scrolling the rules never hides it. */
+.custom-check-box {
+    display: flex; align-items: center; gap: 12px; cursor: pointer;
+    padding: 14px; background-color: #ffffff; border: 1px solid #18181b; border-radius: 8px;
+    margin-top: 14px;
+    flex-shrink: 0;
+    transition: 0.2s;
+}
+.custom-check-box:hover { background-color: #fafafa; }
+.custom-check-box input { display: none; }
+.check-mark {
+    min-width: 18px; width: 18px; height: 18px; background-color: #f4f4f5; border: 2px solid #d4d4d8;
+    border-radius: 4px; position: relative; transition: 0.2s; flex-shrink: 0;
+}
+.custom-check-box input:checked ~ .check-mark { background-color: #18181b; border-color: #18181b; }
+.check-mark:after {
+    content: ""; position: absolute; display: none; left: 5px; top: 2px;
+    width: 3px; height: 7px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.custom-check-box input:checked ~ .check-mark:after { display: block; }
+.check-label { font-size: 12px; font-weight: 800; color: #18181b; line-height: 1.4; }
+
+/* --- FOOTER SECTION --- */
+.lobby-card-footer {
+    padding: 16px 28px; 
+    background-color: #ffffff;
+    border-top: 1px solid #e4e4e7;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.hq-back-btn-solid {
+    background-color: #ffffff; color: #18181b; border: 1px solid #e4e4e7; padding: 10px 20px;
+    border-radius: 8px; font-weight: 700; font-size: 13px; cursor: pointer; transition: 0.2s;
+}
+.hq-back-btn-solid:hover { background-color: #f4f4f5; border-color: #d4d4d8; }
+
+.hq-secondary-btn {
+    background-color: #18181b; color: #ffffff; border: none; padding: 10px 18px;
+    border-radius: 6px; font-weight: 700; font-size: 12px; cursor: pointer; transition: 0.2s;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+}
+.hq-secondary-btn:hover { background-color: #27272a; }
+
+.hq-primary-btn, .hq-enter-btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background-color: #ef4444; color: #ffffff; padding: 10px 24px;
+    border-radius: 8px; font-weight: 800; font-size: 13px; border: none; cursor: pointer; transition: 0.15s;
+    min-width: 140px;
+}
+.hq-enter-btn { background-color: #16a34a; }
+.hq-primary-btn:hover:not(:disabled) { background-color: #dc2626; }
+.hq-enter-btn:hover:not(:disabled) { background-color: #15803d; }
+.hq-primary-btn:disabled, .hq-enter-btn:disabled { background-color: #f4f4f5; color: #a1a1aa; cursor: not-allowed; }
+
+/* --- ANIMATIONS & LOADERS --- */
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes slideDown { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+.animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+.animate-slide-in { animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.lobby-loader-box { display: flex; flex-direction: column; align-items: center; gap: 12px; color: #71717a; font-size: 13px; font-weight: 700;}
+.codexo-spinner-ring { width: 34px; height: 34px; border: 3px solid #e4e4e7; border-top-color: #ef4444; border-radius: 50%; animation: spin 0.8s linear infinite; }
+.btn-spinner { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #ffffff; border-radius: 50%; animation: spin 0.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* --- RESPONSIVE ADJUSTMENTS --- */
+@media (max-width: 600px) {
+    .lobby-root-frame { padding: 0; }
+    .lobby-wizard-card { height: 100vh; max-height: 100vh; border-radius: 0; border: none; max-width: 100%; }
+    .info-grid-2x2 { grid-template-columns: 1fr; }
+    .hardware-status-row { grid-template-columns: 1fr; }
+    .video-preview-wrapper { max-width: 280px; }
+    .w-step span { display: none; }
+    .lobby-card-header { padding: 20px; }
+    .wizard-pane { padding: 20px; }
+    .lobby-card-footer { padding: 16px 20px; }
+}

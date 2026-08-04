@@ -1,9 +1,10 @@
 import { createContext, useContext, useState, useEffect } from "react";
+import { logoutUser } from "../services/api"; 
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem("token") || null);
+
   const [user, setUser] = useState(() => {
     try {
       const storedUser = localStorage.getItem("user");
@@ -15,14 +16,6 @@ export function AuthProvider({ children }) {
   });
 
   useEffect(() => {
-    if (token) {
-      localStorage.setItem("token", token);
-    } else {
-      localStorage.removeItem("token");
-    }
-  }, [token]);
-
-  useEffect(() => {
     if (user) {
       localStorage.setItem("user", JSON.stringify(user));
     } else {
@@ -30,20 +23,23 @@ export function AuthProvider({ children }) {
     }
   }, [user]);
 
-  const login = (newToken, userData) => {
-    setToken(newToken);
+  const login = (userData) => {
     setUser(userData);
   };
 
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const logout = async () => {
+    try {
+      await logoutUser(); // FIX: Call the backend to destroy the HttpOnly cookie
+    } catch (error) {
+      console.error("Failed to logout on server", error);
+    } finally {
+      setUser(null);
+      localStorage.removeItem("user");
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ token, user, login, logout, isAuthenticated: !!token }}>
+    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );

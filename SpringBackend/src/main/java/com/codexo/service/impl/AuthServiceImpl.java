@@ -63,6 +63,7 @@ public class AuthServiceImpl implements AuthService {
         user.setUpdatedAt(LocalDateTime.now());
 
         User savedUser = userRepository.save(user);
+        
         String token = jwtUtil.generateToken(savedUser.getEmail());
 
         return new AuthResponse(token, mapToDto(savedUser));
@@ -108,7 +109,6 @@ public class AuthServiceImpl implements AuthService {
                 newUser.setEmail(email);
                 newUser.setFullName(name != null ? name : "Google User");
                 
-                // Auto-generate unique username
                 String baseUsername = email.split("@")[0];
                 String uniqueUsername = baseUsername;
                 int suffix = 1;
@@ -117,7 +117,7 @@ public class AuthServiceImpl implements AuthService {
                 }
 
                 newUser.setUsername(uniqueUsername);
-                newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString())); // Random password
+                newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
                 newUser.setRole(Role.USER);
                 newUser.setGoogleId(googleSub);
                 newUser.setActive(true);
@@ -145,10 +145,9 @@ public class AuthServiceImpl implements AuthService {
 
         String otp = String.format("%06d", new Random().nextInt(900000) + 100000);
         user.setResetOtp(otp);
-        user.setOtpExpiry(LocalDateTime.now().plusMinutes(10)); // 10 minute expiration
+        user.setOtpExpiry(LocalDateTime.now().plusMinutes(10)); 
         userRepository.save(user);
 
-        // Send OTP Email via Gmail SMTP
         SimpleMailMessage mailMessage = new SimpleMailMessage();
         mailMessage.setTo(email);
         mailMessage.setSubject("CodeXO Password Reset OTP");
@@ -172,6 +171,9 @@ public class AuthServiceImpl implements AuthService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         user.setResetOtp(null);
         user.setOtpExpiry(null);
+        
+        user.setTokenVersion(user.getTokenVersion() != null ? user.getTokenVersion() + 1L : 1L);
+        
         userRepository.save(user);
     }
 

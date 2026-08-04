@@ -15,7 +15,6 @@ function Login() {
     const [toast, setToast] = useState({ show: false, message: "", type: "" });
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    // Forgot Password OTP Modal State
     const [showForgotModal, setShowForgotModal] = useState(false);
     const [forgotEmail, setForgotEmail] = useState("");
     const [otp, setOtp] = useState("");
@@ -60,8 +59,8 @@ function Login() {
         setIsSubmitting(true);
         try {
             const response = await loginUser(formData);
-            if (response.data && response.data.token) {
-                login(response.data.token, response.data.user);
+            if (response.data && response.data.user) {
+                login(response.data.user);
                 triggerToast(response.data.message || "Welcome back!", "success");
 
                 const role = response.data.user?.role;
@@ -87,8 +86,8 @@ function Login() {
     const handleGoogleSuccess = async (credentialResponse) => {
         try {
             const res = await googleLoginUser(credentialResponse.credential);
-            if (res.data && res.data.token) {
-                login(res.data.token, res.data.user);
+            if (res.data && res.data.user) {
+                login(res.data.user);
                 triggerToast("Google sign-in successful!", "success");
                 const role = res.data.user?.role;
                 setTimeout(() => {
@@ -161,7 +160,6 @@ function Login() {
             />
 
             <div className="hq-login-container">
-                {/* LEFT HERO PANEL */}
                 <div className="hq-login-hero-panel">
                     <div className="hero-grid-pattern"></div>
                     <div className="hero-glow-blob"></div>
@@ -203,7 +201,6 @@ function Login() {
                     </div>
                 </div>
 
-                {/* RIGHT FORM PANEL */}
                 <div className="hq-login-form-panel">
                     <div className="hq-login-card animate-view-entry">
                         <div className="form-header-clean">
@@ -277,7 +274,6 @@ function Login() {
                 </div>
             </div>
 
-            {/* FORGOT PASSWORD MODAL */}
             {showForgotModal && (
                 <div className="hq-modal-overlay" onClick={() => setShowForgotModal(false)}>
                     <div className="hq-modal-card animate-view-entry" onClick={(e) => e.stopPropagation()}>

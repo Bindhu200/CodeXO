@@ -1,5 +1,6 @@
 package com.codexo.controller;
 
+import com.codexo.dto.ProblemDto;
 import com.codexo.dto.UserDto;
 import com.codexo.dto.LeaderboardEntryDto;
 import com.codexo.entity.Problem;
@@ -12,6 +13,7 @@ import com.codexo.repository.UserRepository;
 import com.codexo.repository.SubmissionRepository;
 import com.codexo.repository.TestCaseRepository;
 import com.codexo.service.UserService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -149,12 +151,7 @@ public class AdminController {
     }
 
     @PutMapping("/users/{id}")
-    public ResponseEntity<?> updateUserStandard(@PathVariable Long id, @RequestBody UserDto userDto) {
-        return adminModifyUserProfile(id, userDto);
-    }
-
-    @PutMapping("/users/update/{id}")
-    public ResponseEntity<?> adminModifyUserProfile(@PathVariable Long id, @RequestBody UserDto userDto) {
+    public ResponseEntity<?> updateUserStandard(@PathVariable Long id, @RequestBody @Valid UserDto userDto) {
         UserDto updatedUser = userService.updateUser(id, userDto);
         return ResponseEntity.ok(updatedUser);
     }
@@ -162,49 +159,26 @@ public class AdminController {
     @DeleteMapping("/users/{id}")
     @Transactional
     public ResponseEntity<?> deleteUserStandard(@PathVariable Long id) {
-        return terminateUserRegistration(id);
-    }
-
-    @DeleteMapping("/users/delete/{id}")
-    @Transactional
-    public ResponseEntity<?> terminateUserRegistration(@PathVariable Long id) {
         userService.deleteUser(id);
         return ResponseEntity.ok("User registration profile removed from system context.");
     }
 
     @PostMapping("/problems")
-    public ResponseEntity<Problem> createProblemStandard(@RequestBody Problem problem) {
+    public ResponseEntity<Problem> createProblemStandard(@RequestBody @Valid ProblemDto problemDto) {
+        Problem problem = new Problem();
+        mapDtoToProblem(problemDto, problem);
         Problem saved = problemRepository.save(problem);
         return ResponseEntity.ok(saved);
     }
 
     @PutMapping("/problems/{id}")
-    public ResponseEntity<?> updateProblemStandard(@PathVariable Long id, @RequestBody Problem updatedData) {
-        return updateProblemPayload(id, updatedData);
-    }
-
-    @PutMapping("/problems/update/{id}")
-    public ResponseEntity<?> updateProblemPayload(@PathVariable Long id, @RequestBody Problem updatedData) {
+    public ResponseEntity<?> updateProblemStandard(@PathVariable Long id, @RequestBody @Valid ProblemDto updatedData) {
         Optional<Problem> problemOptional = problemRepository.findById(id);
 
         if (problemOptional.isPresent()) {
             Problem problem = problemOptional.get();
-            problem.setTitle(updatedData.getTitle());
-            problem.setDescription(updatedData.getDescription());
-            problem.setDifficulty(updatedData.getDifficulty());
-            problem.setTopic(updatedData.getTopic());
-            problem.setStarterCodeJava(updatedData.getStarterCodeJava());
-            problem.setStarterCodeCpp(updatedData.getStarterCodeCpp());
-            problem.setStarterCodePython(updatedData.getStarterCodePython());
-            problem.setStarterCodeJavaScript(updatedData.getStarterCodeJavaScript());
-            problem.setTimeLimit(updatedData.getTimeLimit());
-            problem.setMemoryLimit(updatedData.getMemoryLimit());
-            problem.setConstraints(updatedData.getConstraints());
-            problem.setInputFormat(updatedData.getInputFormat());
-            problem.setOutputFormat(updatedData.getOutputFormat());
-            problem.setSampleInput(updatedData.getSampleInput());
-            problem.setSampleOutput(updatedData.getSampleOutput());
-
+            mapDtoToProblem(updatedData, problem);
+            
             Problem savedProblem = problemRepository.save(problem);
             return ResponseEntity.ok(savedProblem);
         } else {
@@ -215,16 +189,6 @@ public class AdminController {
     @DeleteMapping("/problems/{id}")
     @Transactional
     public ResponseEntity<?> deleteProblemStandard(@PathVariable Long id) {
-        return deleteProblemInternal(id);
-    }
-
-    @DeleteMapping("/problems/delete/{id}")
-    @Transactional
-    public ResponseEntity<?> deleteProblemAction(@PathVariable Long id) {
-        return deleteProblemInternal(id);
-    }
-
-    private ResponseEntity<?> deleteProblemInternal(Long id) {
         if (!problemRepository.existsById(id)) {
             return ResponseEntity.status(404).body("Problem ID not found.");
         }
@@ -234,5 +198,23 @@ public class AdminController {
         problemRepository.deleteById(id);
 
         return ResponseEntity.ok("Problem deleted successfully.");
+    }
+
+    private void mapDtoToProblem(ProblemDto dto, Problem problem) {
+        problem.setTitle(dto.getTitle());
+        problem.setDescription(dto.getDescription());
+        problem.setDifficulty(dto.getDifficulty());
+        problem.setTopic(dto.getTopic());
+        problem.setStarterCodeJava(dto.getStarterCodeJava());
+        problem.setStarterCodeCpp(dto.getStarterCodeCpp());
+        problem.setStarterCodePython(dto.getStarterCodePython());
+        problem.setStarterCodeJavaScript(dto.getStarterCodeJavaScript());
+        problem.setTimeLimit(dto.getTimeLimit());
+        problem.setMemoryLimit(dto.getMemoryLimit());
+        problem.setConstraints(dto.getConstraints());
+        problem.setInputFormat(dto.getInputFormat());
+        problem.setOutputFormat(dto.getOutputFormat());
+        problem.setSampleInput(dto.getSampleInput());
+        problem.setSampleOutput(dto.getSampleOutput());
     }
 }

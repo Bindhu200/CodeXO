@@ -2,28 +2,22 @@ import axios from "axios";
 
 const API = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api",
+  timeout: 15000, 
+  withCredentials: true, 
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-API.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
 API.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (error.code === 'ECONNABORTED') {
+      console.error("Request timed out. The server took too long to respond.");
+    }
+
     if (error.response && error.response.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      localStorage.removeItem("user"); 
       if (window.location.pathname !== "/login") {
         window.location.href = "/login";
       }
@@ -38,6 +32,7 @@ export const registerUser = (userData) => API.post("/auth/register", userData);
 export const googleLoginUser = (idToken) => API.post("/auth/google", { idToken });
 export const forgotPassword = (email) => API.post("/auth/forgot-password", { email });
 export const resetPassword = (payload) => API.post("/auth/reset-password", payload);
+export const logoutUser = () => API.post("/auth/logout"); // FIX: Call this on logout to clear the cookie
 
 // Public Endpoints
 export const fetchLandingStats = async () => {

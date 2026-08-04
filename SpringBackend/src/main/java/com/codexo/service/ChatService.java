@@ -5,6 +5,8 @@ import com.codexo.repository.SubmissionRepository;
 import com.codexo.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -18,11 +20,8 @@ import java.util.Map;
 @Service
 public class ChatService {
 
-    // NOTE: Google now issues "Auth keys" (prefix "AQ.") by default from AI Studio,
-    // instead of the old "Standard keys" (prefix "AIza...").
-    // Auth keys MUST be sent as the "x-goog-api-key" HTTP header, NOT as a "?key="
-    // query parameter — sending them as a query param returns 401 UNAUTHENTICATED
-    // ("Expected OAuth 2 access token..."). This is the fix applied below.
+    private static final Logger log = LoggerFactory.getLogger(ChatService.class);
+
     @Value("${gemini.api.key}")
     private String geminiApiKey;
 
@@ -37,13 +36,11 @@ public class ChatService {
     }
 
     public String processChat(String question, String username, boolean isAdmin) {
-        // 1. Build the System Guardrail Prompt
         String systemPrompt = "You are the CodeXO AI Assistant. " +
                 "Only answer questions based strictly on the context provided below. " +
                 "If the context does not contain the answer, say 'I do not have access to that data.' " +
                 "Keep answers concise, helpful, and formatted in plain text.\n\n";
 
-        // 2. Fetch Database Context based on Role
         StringBuilder dbContext = new StringBuilder("--- SYSTEM CONTEXT ---\n");
 
         if (isAdmin) {
@@ -54,20 +51,16 @@ public class ChatService {
                      .append("Total Platform Submissions: ").append(totalSubmissions).append("\n")
                      .append("You have full access to platform statistics.");
         } else {
-            // 1. Try to find by Username
             User user = userRepository.findByUsername(username).orElse(null);
 
-            // 2. If not found, try to find by Email (JWT often uses email as the subject)
             if (user == null) {
                 user = userRepository.findByEmail(username).orElse(null);
             }
 
-            // 3. If STILL not found, return a polite error directly to the chat UI
             if (user == null) {
-                return "⚠️ Security Sync Error: I cannot find your account data (Identity: " + username + "). Please click 'Log Out' on the sidebar and log in again to refresh your access token.";
+                return "⚠️ Security Sync Error: I cannot find your account data. Please click 'Log Out' on the sidebar and log in again to refresh your access token.";
             }
 
-            // 4. If user is found, proceed normally!
             long solvedCount = submissionRepository.countByUserIdAndStatus(user.getId(), com.codexo.enums.SubmissionStatus.ACCEPTED);
 
             dbContext.append("Role: USER\n")
@@ -77,22 +70,34 @@ public class ChatService {
         }
 
         dbContext.append("\n----------------------\n\n");
-
-        // 3. Combine into final prompt
         String finalPrompt = systemPrompt + dbContext.toString() + "User Question: " + question;
 
-        // 4. Call Gemini API
         return callGeminiApi(finalPrompt);
     }
 
-    private String callGeminiApi(String promptText) {
-        // NOTE: gemini-2.5-flash returns 404 "no longer available to new users" for
-        // keys/projects created after Google's cutover — gemini-3.5-flash is now the
-        // current default model in Google's own docs/examples. Key is NOT passed as
-        // a query param (see x-goog-api-key header below).
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent";
+    private static final String[] MODEL_FALLBACK_CHAIN = {
+            "gemini-3.5-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash-lite"
+    };
 
-        // Construct Gemini JSON payload
+    private String callGeminiApi(String promptText) {
+        for (int i = 0; i < MODEL_FALLBACK_CHAIN.length; i++) {
+            String model = MODEL_FALLBACK_CHAIN[i];
+            boolean isLastModel = i == MODEL_FALLBACK_CHAIN.length - 1;
+            String result = callGeminiModel(model, promptText, isLastModel);
+            
+            if (result != null) {
+                return result; 
+            }
+            log.warn("Model {} failed/overloaded, falling back to next model.", model);
+        }
+        return "⚠️ AI Assistant is currently experiencing high demand. Please try again in a minute.";
+    }
+
+    private String callGeminiModel(String model, String promptText, boolean isLastModel) {
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
+
         Map<String, Object> part = new HashMap<>();
         part.put("text", promptText);
 
@@ -102,42 +107,63 @@ public class ChatService {
         Map<String, Object> requestBody = new HashMap<>();
         requestBody.put("contents", List.of(content));
 
-        // FIX: Auth keys (prefix "AQ.") must be sent via the "x-goog-api-key" header.
-        // The old "?key=" query-string method only works for legacy "AIza..." Standard
-        // keys and returns 401 for the new Auth key format.
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("x-goog-api-key", geminiApiKey);
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
 
-        try {
-            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+        int maxAttempts = 3;
+        long backoffMillis = 2000L;
 
-            // Parse the nested JSON response to extract just the text
-            ObjectMapper mapper = new ObjectMapper();
-            JsonNode root = mapper.readTree(response.getBody());
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
 
-            JsonNode candidates = root.path("candidates");
-            if (!candidates.isArray() || candidates.isEmpty()) {
-                // Handles cases where the prompt was blocked by safety filters, etc.
-                JsonNode promptFeedback = root.path("promptFeedback");
-                return "⚠️ Gemini returned no candidates. Feedback: " + promptFeedback.toString();
+                ObjectMapper mapper = new ObjectMapper();
+                JsonNode root = mapper.readTree(response.getBody());
+
+                JsonNode candidates = root.path("candidates");
+                if (!candidates.isArray() || candidates.isEmpty()) {
+                    JsonNode promptFeedback = root.path("promptFeedback");
+                    log.warn("Gemini returned no candidates. Feedback: {}", promptFeedback);
+                    return "⚠️ The AI was unable to generate a response for that prompt.";
+                }
+
+                return candidates.get(0)
+                           .path("content")
+                           .path("parts").get(0)
+                           .path("text").asText();
+
+            } catch (org.springframework.web.client.HttpServerErrorException e) {
+                boolean isLastAttempt = attempt == maxAttempts;
+                boolean isRetryable = e.getStatusCode().value() == 503 || e.getStatusCode().value() == 500;
+
+                if (!isRetryable) {
+                    log.error("Non-retryable 5xx Error from Gemini API: {}", e.getResponseBodyAsString(), e);
+                    return isLastModel ? "⚠️ AI service is currently unavailable." : null;
+                }
+
+                if (isLastAttempt) {
+                    log.error("Exhausted retries for Gemini API 5xx error. Body: {}", e.getResponseBodyAsString(), e);
+                    return isLastModel ? "⚠️ AI service is currently overloaded. Please try again later." : null;
+                }
+
+                try {
+                    Thread.sleep(backoffMillis);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                backoffMillis *= 2; 
+
+            } catch (HttpClientErrorException e) {
+                log.error("HTTP 4xx Error from Gemini API (Auth/Quota/Bad Request): {}", e.getResponseBodyAsString(), e);
+                return "⚠️ AI service configuration or quota issue. Please try again later.";
+            } catch (Exception e) {
+                log.error("Unexpected error parsing Gemini API response", e);
+                return isLastModel ? "⚠️ An unexpected error occurred while contacting the AI." : null;
             }
-
-            return candidates.get(0)
-                       .path("content")
-                       .path("parts").get(0)
-                       .path("text").asText();
-
-        } catch (HttpClientErrorException e) {
-            // Surfaces the real Google error body (e.g. 401 invalid key, 403 API not
-            // enabled, 429 quota) instead of a generic message, which makes this much
-            // easier to debug from the chat UI itself.
-            e.printStackTrace();
-            return "⚠️ Gemini API Error (" + e.getStatusCode() + "): " + e.getResponseBodyAsString();
-        } catch (Exception e) {
-            e.printStackTrace();
-            return "⚠️ Gemini API Error Details: " + e.getMessage();
         }
+
+        return isLastModel ? "⚠️ AI service is currently overloaded. Please try again in a minute." : null;
     }
 }

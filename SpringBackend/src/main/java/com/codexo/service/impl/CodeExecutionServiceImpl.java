@@ -71,8 +71,7 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
             Path stderrFile = workspaceDirectory.resolve(".stderr.txt");
             Path compileStdoutFile = workspaceDirectory.resolve(".compile.stdout.txt");
             Path compileStderrFile = workspaceDirectory.resolve(".compile.stderr.txt");
-            Path runtimeMetricsFile = workspaceDirectory.resolve(".runtime.metrics.txt");
-            Path memoryMetricsFile = workspaceDirectory.resolve(".memory.metrics.txt");
+            Path metricsFile = workspaceDirectory.resolve(".metrics.txt");
             Path inputFile = workspaceDirectory.resolve(".input.txt");
 
             String compileCommand = getCompilationCommand(normalizedLanguage, fileName);
@@ -114,7 +113,7 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
                 caseResult.put("index", index);
                 caseResult.put("input", currentInput);
 
-                resetExecutionArtifacts(stdoutFile, stderrFile, runtimeMetricsFile, memoryMetricsFile);
+                resetExecutionArtifacts(stdoutFile, stderrFile, metricsFile);
                 Files.writeString(inputFile, currentInput, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
 
                 String measuredCommand = buildMeasuredExecutionCommand(executionCommand, effectiveTimeLimit);
@@ -131,7 +130,7 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
                 String output = readFileSafely(stdoutFile).trim();
                 String errorOutput = readFileSafely(stderrFile).trim();
 
-                RuntimeMetrics runtimeMetrics = readRuntimeMetrics(runtimeMetricsFile, memoryMetricsFile);
+                RuntimeMetrics runtimeMetrics = readRuntimeMetrics(metricsFile);
                 double executionTimeSeconds = runtimeMetrics.executionTimeSeconds();
                 double memoryUsedMb = runtimeMetrics.memoryUsedMb();
 
@@ -184,14 +183,12 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
     private String wrapCodeWithHeaders(String userCode, String language) {
         if (userCode == null) return "";
         
-        // Unescape raw string-escaped newlines/tabs coming from JSON payloads and normalize carriage returns
         String cleaned = userCode
                 .replace("\\r\\n", "\n")
                 .replace("\\n", "\n")
                 .replace("\\r", "\n")
                 .replace("\\t", "\t");
 
-        // Extra sanitization for JavaScript runtime files to prevent hidden token or parser crashes
         if ("javascript".equals(language)) {
             cleaned = cleaned.replace("\u0000", "").replace("\uFEFF", "");
         }
@@ -252,7 +249,7 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
         return switch (language) {
             case "java" -> "javac " + shellQuote(fileName);
             case "cpp" -> "g++ -std=c++17 -O2 " + shellQuote(fileName) + " -o prog";
-            case "python", "javascript" -> null; // Interpreted runtime execution
+            case "python", "javascript" -> null; 
             default -> throw new IllegalArgumentException("Unsupported language: " + language);
         };
     }
@@ -270,15 +267,9 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
 
     private String buildMeasuredExecutionCommand(String executionCommand, double timeLimitSeconds) {
         String timeoutValue = String.format(java.util.Locale.ROOT, "%.6fs", timeLimitSeconds);
-        String timedCommand = "start_ns=$(date +%s%N); "
-                + "/usr/bin/time -f '%M' -o .memory.metrics.txt "
+        String timedCommand = "/usr/bin/time -f '%e %M' -o .metrics.txt "
                 + "timeout --signal=KILL --kill-after=1s " + shellQuote(timeoutValue) + " "
-                + "sh -c " + shellQuote(executionCommand) + "; "
-                + "exit_code=$?; "
-                + "end_ns=$(date +%s%N); "
-                + "elapsed_ns=$((end_ns - start_ns)); "
-                + "printf '%s\\n' \"$elapsed_ns\" > .runtime.metrics.txt; "
-                + "exit \"$exit_code\"";
+                + "sh -c " + shellQuote(executionCommand);
 
         return "sh -c " + shellQuote(timedCommand);
     }
@@ -315,24 +306,16 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
         return new ProcessExecutionResult(true, process.exitValue());
     }
 
-    private RuntimeMetrics readRuntimeMetrics(Path runtimeMetricsFile, Path memoryMetricsFile) {
+    private RuntimeMetrics readRuntimeMetrics(Path metricsFile) {
         double executionTimeSeconds = 0.0;
         double memoryUsedMb = 0.0;
 
         try {
-            if (runtimeMetricsFile != null && Files.exists(runtimeMetricsFile)) {
-                String runtimeValue = Files.readString(runtimeMetricsFile).trim();
-                if (!runtimeValue.isBlank()) {
-                    executionTimeSeconds = Long.parseLong(runtimeValue) / 1_000_000_000.0;
-                }
-            }
-        } catch (Exception ignored) {}
-
-        try {
-            if (memoryMetricsFile != null && Files.exists(memoryMetricsFile)) {
-                String memoryValue = Files.readString(memoryMetricsFile).trim();
-                if (!memoryValue.isBlank()) {
-                    memoryUsedMb = Long.parseLong(memoryValue) / 1024.0;
+            if (metricsFile != null && Files.exists(metricsFile)) {
+                String[] metrics = Files.readString(metricsFile).trim().split("\\s+");
+                if (metrics.length >= 2) {
+                    executionTimeSeconds = Double.parseDouble(metrics[0]);
+                    memoryUsedMb = Long.parseLong(metrics[1]) / 1024.0;
                 }
             }
         } catch (Exception ignored) {}
@@ -340,11 +323,10 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
         return new RuntimeMetrics(executionTimeSeconds, memoryUsedMb);
     }
 
-    private void resetExecutionArtifacts(Path stdoutFile, Path stderrFile, Path runtimeMetricsFile, Path memoryMetricsFile) throws IOException {
+    private void resetExecutionArtifacts(Path stdoutFile, Path stderrFile, Path metricsFile) throws IOException {
         Files.deleteIfExists(stdoutFile);
         Files.deleteIfExists(stderrFile);
-        Files.deleteIfExists(runtimeMetricsFile);
-        Files.deleteIfExists(memoryMetricsFile);
+        Files.deleteIfExists(metricsFile);
     }
 
     private boolean isMemoryFailure(int exitCode, String stderr) {

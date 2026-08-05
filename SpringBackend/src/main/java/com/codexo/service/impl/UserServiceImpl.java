@@ -72,7 +72,7 @@ public class UserServiceImpl implements UserService {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated()) {
             boolean isAdmin = auth.getAuthorities().stream()
-                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ADMIN"));
             if (!isAdmin && !user.getEmail().equalsIgnoreCase(auth.getName())) {
                 throw new SecurityException("Unauthorized: You do not have permission to update this profile.");
             }
@@ -219,8 +219,8 @@ public class UserServiceImpl implements UserService {
         user.setPortfolioUrl(dto.getPortfolioUrl());
         user.setPreferredLanguage(dto.getPreferredLanguage());
         user.setLocation(dto.getLocation());
-        user.setInstitution(user.getInstitution());
-        user.setDegree(user.getDegree());
+        user.setInstitution(dto.getInstitution());
+        user.setDegree(dto.getDegree());
         user.setGraduationYear(dto.getGraduationYear());
         user.setSkills(dto.getSkills());
 

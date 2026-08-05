@@ -4,11 +4,14 @@ import com.codexo.dto.SubmissionDto;
 import com.codexo.repository.ProblemRepository;
 import com.codexo.service.CodeExecutionService;
 import com.codexo.service.SubmissionService;
+import com.codexo.service.UserService;
 import com.codexo.enums.Language;
 import com.codexo.entity.TestCase;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -24,22 +27,36 @@ public class SubmissionController {
     private final SubmissionService submissionService;
     private final ProblemRepository problemRepository;
     private final CodeExecutionService codeExecutionService;
+    private final UserService userService; 
 
     public SubmissionController(SubmissionService submissionService, 
                                 ProblemRepository problemRepository, 
-                                CodeExecutionService codeExecutionService) {
+                                CodeExecutionService codeExecutionService,
+                                UserService userService) {
         this.submissionService = submissionService;
         this.problemRepository = problemRepository;
         this.codeExecutionService = codeExecutionService;
+        this.userService = userService;
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<List<SubmissionDto>> getAllSubmissions() {
         return ResponseEntity.ok(submissionService.getAllSubmissions());
     }
 
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<SubmissionDto>> getSubmissionsByUser(@PathVariable Long userId) {
+    public ResponseEntity<List<SubmissionDto>> getSubmissionsByUser(@PathVariable Long userId, Authentication authentication) {
+
+        String currentUsername = authentication.getName();
+        var targetUser = userService.getUserById(userId);
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ADMIN"));
+
+        if (!isAdmin && !targetUser.getUsername().equals(currentUsername) && !targetUser.getEmail().equals(currentUsername)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         return ResponseEntity.ok(submissionService.getSubmissionsByUserId(userId));
     }
 
@@ -49,16 +66,33 @@ public class SubmissionController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<SubmissionDto> getSubmission(@PathVariable Long id) {
-        return ResponseEntity.ok(submissionService.getSubmissionById(id));
+    public ResponseEntity<SubmissionDto> getSubmission(@PathVariable Long id, Authentication authentication) {
+
+        SubmissionDto submission = submissionService.getSubmissionById(id);
+        if (submission == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        String currentUsername = authentication.getName();
+        var owner = userService.getUserById(submission.getUserId());
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ADMIN"));
+
+        if (!isAdmin && !owner.getUsername().equals(currentUsername) && !owner.getEmail().equals(currentUsername)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        return ResponseEntity.ok(submission);
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<SubmissionDto> addSubmission(@Valid @RequestBody SubmissionDto submissionDto) {
         return new ResponseEntity<>(submissionService.createSubmission(submissionDto), HttpStatus.CREATED);
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<Void> deleteSubmission(@PathVariable Long id) {
         submissionService.deleteSubmission(id);
         return ResponseEntity.noContent().build();
@@ -152,22 +186,28 @@ public class SubmissionController {
     }
 
     @PostMapping("/submit")
-    public ResponseEntity<?> submitCodeSnippet(@RequestBody Map<String, Object> requestBody) {
+    public ResponseEntity<?> submitCodeSnippet(@RequestBody Map<String, Object> requestBody, Authentication authentication) {
         if (requestBody.get("problemId") == null || requestBody.get("language") == null || 
-            requestBody.get("code") == null || requestBody.get("userId") == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Missing required payload variables (problemId, language, code, or userId)."));
+            requestBody.get("code") == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Missing required payload variables (problemId, language, or code)."));
         }
+
+        String currentUsername = authentication.getName();
+        var currentUser = userService.getAllUsers().stream()
+                .filter(u -> u.getUsername().equals(currentUsername) || u.getEmail().equals(currentUsername))
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("Authenticated user profile not found."));
 
         SubmissionDto submissionDto = new SubmissionDto();
         submissionDto.setProblemId(Long.parseLong(requestBody.get("problemId").toString()));
-        submissionDto.setUserId(Long.parseLong(requestBody.get("userId").toString()));
+        submissionDto.setUserId(currentUser.getId()); 
         
         String langStr = requestBody.get("language").toString().toUpperCase().trim();
         submissionDto.setLanguage(Language.valueOf(langStr));
         
         submissionDto.setSourceCode(requestBody.get("code").toString());
 
-        SubmissionDto processedSubmission = submissionService.createSubmission(submissionDto);
+    	SubmissionDto processedSubmission = submissionService.createSubmission(submissionDto);
         return new ResponseEntity<>(processedSubmission, HttpStatus.CREATED);
     }
 }

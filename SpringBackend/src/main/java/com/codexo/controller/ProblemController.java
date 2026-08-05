@@ -5,7 +5,10 @@ import com.codexo.entity.TestCase;
 import com.codexo.enums.SubmissionStatus;
 import com.codexo.repository.ProblemRepository;
 import com.codexo.repository.SubmissionRepository;
+import com.codexo.service.UserService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,19 +20,25 @@ public class ProblemController {
 
     private final ProblemRepository problemRepository;
     private final SubmissionRepository submissionRepository;
+    private final UserService userService; 
 
-    public ProblemController(ProblemRepository problemRepository, SubmissionRepository submissionRepository) {
+    public ProblemController(ProblemRepository problemRepository, 
+                               SubmissionRepository submissionRepository,
+                               UserService userService) {
         this.problemRepository = problemRepository;
         this.submissionRepository = submissionRepository;
+        this.userService = userService;
     }
 
     @PostMapping("/admin/create")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<Problem> createProblemAdmin(@RequestBody Problem problem) {
         Problem saved = problemRepository.save(problem);
         return ResponseEntity.ok(saved);
     }
 
     @PutMapping("/admin/update/{id}")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<Problem> updateProblemAdmin(@PathVariable Long id, @RequestBody Problem updatedData) {
         Optional<Problem> problemOptional = problemRepository.findById(id);
         if (problemOptional.isEmpty()) {
@@ -60,6 +69,7 @@ public class ProblemController {
     }
 
     @DeleteMapping("/admin/delete/{id}")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     @Transactional
     public ResponseEntity<Void> deleteProblemAdmin(@PathVariable Long id) {
         if (!problemRepository.existsById(id)) {
@@ -182,8 +192,23 @@ public class ProblemController {
     @Transactional(readOnly = true)
     public ResponseEntity<List<Map<String, Object>>> getDashboardProblems(
             @RequestParam(required = false) String topic,
-            @RequestParam(required = false, defaultValue = "1") Long userId) {
+            Authentication authentication) {
         
+        Long targetUserId = null;
+        if (authentication != null && authentication.isAuthenticated()) {
+            try {
+                String currentUsername = authentication.getName();
+                var currentUser = userService.getAllUsers().stream()
+                        .filter(u -> u.getUsername().equals(currentUsername) || u.getEmail().equals(currentUsername))
+                        .findFirst()
+                        .orElse(null);
+                if (currentUser != null) {
+                    targetUserId = currentUser.getId();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
         List<Problem> problems;
         if (topic != null && !topic.trim().isEmpty()) {
             problems = problemRepository.findByTopicIgnoreCase(topic.trim());
@@ -200,16 +225,19 @@ public class ProblemController {
             globalStatsMap.put(problemId, new long[]{total, accepted});
         }
 
-        List<Object[]> userStatusesRaw = submissionRepository.getUserProblemStatuses(userId);
         Map<Long, Boolean> userHasSolvedMap = new HashMap<>();
         Map<Long, Boolean> userHasAttemptedMap = new HashMap<>();
-        for (Object[] row : userStatusesRaw) {
-            Long problemId = (Long) row[0];
-            SubmissionStatus status = (SubmissionStatus) row[1];
-            if (status == SubmissionStatus.ACCEPTED) {
-                userHasSolvedMap.put(problemId, true);
+
+        if (targetUserId != null) {
+            List<Object[]> userStatusesRaw = submissionRepository.getUserProblemStatuses(targetUserId);
+            for (Object[] row : userStatusesRaw) {
+                Long problemId = (Long) row[0];
+                SubmissionStatus status = (SubmissionStatus) row[1];
+                if (status == SubmissionStatus.ACCEPTED) {
+                    userHasSolvedMap.put(problemId, true);
+                }
+                userHasAttemptedMap.put(problemId, true);
             }
-            userHasAttemptedMap.put(problemId, true);
         }
 
         List<Map<String, Object>> responseList = new ArrayList<>();

@@ -25,6 +25,8 @@ public class UserDto {
     @Email(message = "Enter a valid email address")
     private String email;
 
+    private String password; 
+
     private String fullName;
     private String name;
     

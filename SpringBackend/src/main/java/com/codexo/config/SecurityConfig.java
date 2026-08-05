@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -23,6 +24,7 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity 
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -60,6 +62,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**", "/api/public/**", "/api/certificates/public/**").permitAll()
                 
+                .requestMatchers("/api/testcases/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                .requestMatchers("/api/submission-results/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                .requestMatchers("/api/support/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                
                 .requestMatchers("/api/problems/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
                 
                 .requestMatchers("/api/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
@@ -68,6 +74,8 @@ public class SecurityConfig {
                     "/api/dashboard/stats/**", 
                     "/api/problems/**", 
                     "/api/submissions/**",
+                    "/api/testcases/**", 
+                    "/api/submission-results/**",
                     "/api/certificates/my", 
                     "/api/certificates/claim/**",
                     "/api/support/**",

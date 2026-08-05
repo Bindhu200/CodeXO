@@ -4,7 +4,9 @@ import com.codexo.dto.StatsDto;
 import com.codexo.entity.Submission;
 import com.codexo.enums.SubmissionStatus;
 import com.codexo.repository.SubmissionRepository;
+import com.codexo.service.UserService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,17 +14,27 @@ import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/dashboard")
-@CrossOrigin(origins = "*")
+
 public class DashboardController {
 
     private final SubmissionRepository submissionRepository;
+    private final UserService userService;
 
-    public DashboardController(SubmissionRepository submissionRepository) {
+    public DashboardController(SubmissionRepository submissionRepository, UserService userService) {
         this.submissionRepository = submissionRepository;
+        this.userService = userService;
     }
 
     @GetMapping("/stats")
-    public ResponseEntity<StatsDto> getWorkspaceStats(@RequestParam Long userId) {
+    public ResponseEntity<StatsDto> getWorkspaceStats(Authentication authentication) {
+
+        String currentUsername = authentication.getName();
+        var currentUser = userService.getAllUsers().stream()
+                .filter(u -> u.getUsername().equals(currentUsername) || u.getEmail().equals(currentUsername))
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("Authenticated user profile not found."));
+        Long userId = currentUser.getId();
+
         List<Submission> userSubmissions = submissionRepository.findByUserId(userId);
 
         int currentStreak = 0;

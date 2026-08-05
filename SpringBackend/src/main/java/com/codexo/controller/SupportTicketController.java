@@ -5,6 +5,7 @@ import com.codexo.service.SupportTicketService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,38 +16,34 @@ import java.util.List;
 public class SupportTicketController {
 
     private final SupportTicketService supportTicketService;
-
-    // Create a new support ticket
+    
     @PostMapping
     public ResponseEntity<SupportTicketDto> createTicket(@RequestBody SupportTicketDto ticketDto) {
         SupportTicketDto createdTicket = supportTicketService.createTicket(ticketDto);
         return new ResponseEntity<>(createdTicket, HttpStatus.CREATED);
     }
 
-    // Get all tickets for a specific user (Dashboard View)
     @GetMapping("/user/{userId}")
     public ResponseEntity<List<SupportTicketDto>> getUserTickets(@PathVariable Long userId) {
         return ResponseEntity.ok(supportTicketService.getTicketsByUserId(userId));
     }
 
-    // --- ADMIN ENDPOINTS BELOW ---
-
-    // Get all tickets across the platform (Admin Dashboard)
     @GetMapping("/admin/all")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<List<SupportTicketDto>> getAllTickets() {
         return ResponseEntity.ok(supportTicketService.getAllTickets());
     }
 
-    // Update ticket status (Admin Only)
     @PutMapping("/admin/{id}/status")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<SupportTicketDto> updateTicketStatus(
             @PathVariable Long id, 
             @RequestParam String status) {
         return ResponseEntity.ok(supportTicketService.updateTicketStatus(id, status));
     }
 
-    // Resolve/close a ticket with a written response (Admin Only)
     @PutMapping("/admin/{id}/resolve")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<SupportTicketDto> resolveTicket(
             @PathVariable Long id,
             @RequestParam String status,
@@ -54,8 +51,8 @@ public class SupportTicketController {
         return ResponseEntity.ok(supportTicketService.resolveTicket(id, status, response));
     }
 
-    // Delete a ticket (Admin Only)
     @DeleteMapping("/admin/{id}")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<String> deleteTicket(@PathVariable Long id) {
         supportTicketService.deleteTicket(id);
         return ResponseEntity.ok("Ticket deleted successfully.");

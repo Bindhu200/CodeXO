@@ -5,6 +5,7 @@ import com.codexo.dto.UserDto;
 import com.codexo.entity.Problem;
 import com.codexo.entity.User;
 import com.codexo.enums.Role;
+import com.codexo.exception.ResourceNotFoundException;
 import com.codexo.repository.ProblemRepository;
 import com.codexo.repository.UserRepository;
 import com.codexo.repository.SubmissionRepository;
@@ -12,6 +13,7 @@ import com.codexo.repository.TestCaseRepository;
 import com.codexo.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,6 +25,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/admin")
+@PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
 public class AdminController {
 
     private final ProblemRepository problemRepository;
@@ -79,7 +82,7 @@ public class AdminController {
     @PutMapping("/users/{id}/role")
     public ResponseEntity<?> changeUserRole(@PathVariable Long id, @RequestParam Role role) {
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
         user.setRole(role);
         userRepository.save(user);
         return ResponseEntity.ok("Role successfully updated to " + role);
@@ -97,7 +100,7 @@ public class AdminController {
     @PostMapping("/users/{id}/verify-host")
     public ResponseEntity<?> verifyHostAccount(@PathVariable Long id, @RequestParam boolean approve) {
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
         
         user.setHostVerified(approve);
         if (!approve) {

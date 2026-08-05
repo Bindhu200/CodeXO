@@ -59,6 +59,36 @@ public class CertificateService {
         return mapToDto(saved);
     }
 
+    // --- NEW: DYNAMIC COURSE CERTIFICATE ISSUER ---
+    @Transactional
+    public CertificateDto issueCourseCertificate(Long userId, String courseTitle) {
+        // Create a safe, unique milestone identifier from the course title
+        String milestoneType = "COURSE_" + courseTitle.toUpperCase().replaceAll("[^A-Z0-9]", "_");
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
+
+        if (certificateRepository.existsByUserIdAndMilestoneType(userId, milestoneType)) {
+            throw new IllegalStateException("Certificate already claimed!");
+        }
+
+        // Distinct hash prefix 'CXO-C-' for courses
+        String hash = "CXO-C-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+
+        Certificate cert = Certificate.builder()
+                .certificateHash(hash)
+                .user(user)
+                .milestoneType(milestoneType)
+                .title(courseTitle + " Mastery Certification")
+                .description("Awarded for achieving a passing score in the official CodeXO " + courseTitle + " assessment.")
+                .issuedAt(LocalDateTime.now())
+                .build();
+
+        Certificate saved = certificateRepository.save(cert);
+        return mapToDto(saved);
+    }
+    // ----------------------------------------------
+
     @Transactional(readOnly = true)
     public List<CertificateDto> getAllCertificates() {
         return certificateRepository.findAll().stream()

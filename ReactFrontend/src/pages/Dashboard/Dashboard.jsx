@@ -12,7 +12,7 @@ import {
     KeyRound, IdCard, ShieldCheck, Swords, Plus, Copy,
     ChevronLeft, CheckSquare, Square, FolderPlus, 
     Trash2, Coffee, FileCode2, Braces, Languages, Send, Users, ClipboardList,
-    LifeBuoy, MessageSquare, HelpCircle, Book
+    LifeBuoy, MessageSquare, HelpCircle, Book, Camera, Building2, TrendingUp
 } from "lucide-react";
 
 import API from "../../services/api";
@@ -92,7 +92,7 @@ const SUPPORTED_TRANSLATION_LANGUAGES = [
 ];
 
 function Dashboard() {
-    const { logout, user } = useAuth();
+    const { logout, user, setUser } = useAuth();
     const navigate = useNavigate();
 
     const [activeTab, setActiveTab] = useState("metrics");
@@ -129,8 +129,10 @@ function Dashboard() {
     const [compilerRunning, setPlaygroundRunning] = useState(false);
     const [compilerMeta, setPlaygroundMeta] = useState(null);
 
-    // Certificates state
+    // Certificates & Courses state
+    const [certTab, setCertTab] = useState("MILESTONES"); 
     const [certificates, setCertificates] = useState([]);
+    const [courses, setCourses] = useState([]);
     const [selectedCert, setSelectedCert] = useState(null);
     const [claimingMilestone, setClaimingMilestone] = useState(null);
     const [certMessage, setCertMessage] = useState({ type: "", text: "" });
@@ -145,7 +147,8 @@ function Dashboard() {
         dailyObjective: "Solve your first challenge to initialize your streak!",
         solvedCount: 0,
         averageExecutionTime: 0.0,
-        averageMemoryUsed: 0.0
+        averageMemoryUsed: 0.0,
+        totalScore: 0
     });
 
     const [selectedTopic, setSelectedTopic] = useState("");
@@ -175,7 +178,10 @@ function Dashboard() {
         institution: user?.institution || "",
         degree: user?.degree || "",
         graduationYear: user?.graduationYear || "",
-        skills: user?.skills || ""
+        skills: user?.skills || "",
+        profilePic: user?.profilePic || null,
+        isHostVerified: user?.isHostVerified || false,
+        organizationDetails: user?.organizationDetails || ""
     });
     const [profileMessage, setProfileMessage] = useState({ type: "", text: "" });
     const [updatingProfile, setUpdatingProfile] = useState(false);
@@ -185,10 +191,23 @@ function Dashboard() {
     // Assessment Feature State
     const [contests, setContests] = useState([]);
     const [contestFilter, setContestFilter] = useState("ALL");
+    const [contestSearch, setContestSearch] = useState("");
     const [showCreateContestModal, setShowCreateContestModal] = useState(false);
     const [wizardStep, setWizardStep] = useState(1);
     const [contestSuccessMsg, setContestMessage] = useState({ type: "", text: "" });
     const [problemMode, setProblemMode] = useState("LIBRARY");
+    
+    // Detailed Assessment Host Request State
+    const [showHostReqModal, setShowHostReqModal] = useState(false);
+    const [hostReqForm, setHostReqForm] = useState({
+        companyName: "",
+        designation: "",
+        expectedVolume: "1-50",
+        websiteUrl: "",
+        linkedIn: "",
+        useCase: ""
+    });
+    const [isSubmittingHostReq, setIsSubmittingHostReq] = useState(false);
 
     const [inspectedContest, setInspectedContest] = useState(null);
     const [contestLeaderboard, setContestLeaderboard] = useState([]);
@@ -234,7 +253,6 @@ function Dashboard() {
         { type: "EXPERT_1000", title: "CodeXO Grandmaster Centurion", reqCount: 1000, description: "Solve 1000 problems to reach grandmaster status in algorithmic mastery." }
     ];
 
-    // FIX: Safely retrieve the user ID, never falling back to 1.
     const getActiveUserId = () => {
         let id = user?.id || user?.userId || user?.nodeId;
         if (!id) {
@@ -242,35 +260,54 @@ function Dashboard() {
                 const localUser = JSON.parse(localStorage.getItem("user") || "{}");
                 id = localUser?.id || localUser?.userId;
             } catch (e) {
-                // ignore parsing error
             }
         }
         return id || null;
     };
 
+    const getProfileImageSrc = (picStr) => {
+        if (!picStr) return null;
+        if (picStr.startsWith("http")) return picStr;
+        return `http://localhost:8080${picStr}`;
+    };
+
+    // Live synced avatar from profileForm OR fallback to context
+    const currentAvatarUrl = getProfileImageSrc(profileForm.profilePic || user?.profilePic);
+
     useEffect(() => {
         const uid = getActiveUserId();
-        if (!uid) return; // Prevent 403 by waiting for auth context
+        if (!uid) return; 
         fetchWorkspaceStats();
         fetchSubmissions();
         fetchProblems(); 
+        fetchLeaderboard();
+        fetchUserCertificates();
+        fetchContests();
     }, [user]);
 
     useEffect(() => {
         const uid = getActiveUserId();
-        if (!uid) return; // Prevent 403 by waiting for auth context
+        if (!uid) return; 
 
         if (activeTab === "library") fetchProblems();
         else if (activeTab === "leaderboard") fetchLeaderboard();
         else if (activeTab === "submissions") fetchSubmissions();
-        else if (activeTab === "certificates") fetchUserCertificates();
+        else if (activeTab === "certificates") {
+            fetchUserCertificates();
+            fetchCoursesData();
+        }
         else if (activeTab === "profile") fetchFullUserProfile();
         else if (activeTab === "support") fetchTickets();
         else if (activeTab === "contests") {
             fetchContests();
             fetchProblems();
         }
-    }, [activeTab, user]);
+        else if (activeTab === "metrics") {
+            fetchWorkspaceStats();
+            fetchSubmissions();
+            fetchLeaderboard();
+        }
+    }, [activeTab, user, certTab]);
 
     useEffect(() => {
         if (activeTab === "library") fetchProblems();
@@ -298,6 +335,7 @@ function Dashboard() {
                 setSelectedCert(null);
                 setInspectedContest(null);
                 setShowCreateTicketModal(false);
+                setShowHostReqModal(false);
             }
         };
         window.addEventListener("keydown", handleEscape);
@@ -388,7 +426,10 @@ function Dashboard() {
                     institution: res.data.institution || "",
                     degree: res.data.degree || "",
                     graduationYear: res.data.graduationYear || "",
-                    skills: res.data.skills || ""
+                    skills: res.data.skills || "",
+                    profilePic: res.data.profilePic || null,
+                    isHostVerified: res.data.isHostVerified || false,
+                    organizationDetails: res.data.organizationDetails || ""
                 });
             }
         } catch (err) {
@@ -464,6 +505,15 @@ function Dashboard() {
         }
     };
 
+    const fetchCoursesData = async () => {
+        try {
+            const response = await API.get("/courses");
+            setCourses(Array.isArray(response.data) ? response.data : []);
+        } catch (err) {
+            console.error("Failed to fetch courses", err);
+        }
+    };
+
     const fetchContests = async () => {
         const uid = getActiveUserId();
         if (!uid) return;
@@ -475,6 +525,57 @@ function Dashboard() {
             setContests([]);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleProfilePicUpload = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            const res = await API.post("/users/profile-pic", formData, {
+                headers: { "Content-Type": "multipart/form-data" }
+            });
+            const updatedProfilePic = res.data.profilePic || res.data.url;
+            setProfileForm(prev => ({ ...prev, profilePic: updatedProfilePic }));
+            
+            try {
+                const currentUserStr = localStorage.getItem("user");
+                if (currentUserStr) {
+                    const currentUserObj = JSON.parse(currentUserStr);
+                    currentUserObj.profilePic = updatedProfilePic;
+                    localStorage.setItem("user", JSON.stringify(currentUserObj));
+                    if (setUser) setUser(currentUserObj); // Update global auth context
+                }
+            } catch (err) {}
+
+            setProfileMessage({ type: "success", text: "Profile picture updated successfully!" });
+        } catch (err) {
+            setProfileMessage({ type: "error", text: "Failed to upload image. Please try again." });
+        }
+    };
+
+    const handleHostVerificationSubmit = async (e) => {
+        e.preventDefault();
+        const uid = getActiveUserId();
+        if (!uid || !hostReqForm.companyName.trim()) return;
+
+        setIsSubmittingHostReq(true);
+        try {
+            const detailsString = `Company: ${hostReqForm.companyName}\nRole: ${hostReqForm.designation}\nCandidate Volume: ${hostReqForm.expectedVolume}\nWebsite: ${hostReqForm.websiteUrl}\nLinkedIn: ${hostReqForm.linkedIn}\nUse Case: ${hostReqForm.useCase}`;
+            const payload = { ...profileForm, organizationDetails: detailsString };
+            const res = await API.put(`/users/${uid}`, payload);
+            
+            setProfileForm(prev => ({ ...prev, organizationDetails: res.data.organizationDetails }));
+            setContestMessage({ type: "success", text: "Verification request submitted! An admin will review your details." });
+            setShowHostReqModal(false);
+        } catch (err) {
+            setContestMessage({ type: "error", text: "Failed to submit request." });
+        } finally {
+            setIsSubmittingHostReq(false);
         }
     };
 
@@ -806,6 +907,7 @@ function Dashboard() {
             setShowPassword(false);
             setShowConfirmPassword(false);
             setProfileForm((prev) => ({ ...prev, password: "", confirmPassword: "" }));
+            fetchWorkspaceStats(); // refresh user info globally if possible
         } catch (err) {
             setProfileMessage({ type: "error", text: "Failed to save settings. Try again." });
         } finally {
@@ -926,6 +1028,8 @@ function Dashboard() {
             }));
     }, [submissions]);
 
+    const topLanguage = sortedLanguages.length > 0 ? sortedLanguages[0].lang : "N/A";
+
     const heatmapMonths = useMemo(() => {
         const submissionCounts = {};
         submissions.forEach(sub => {
@@ -998,6 +1102,12 @@ function Dashboard() {
     const filteredContests = useMemo(() => {
         const uid = getActiveUserId();
         return contests.filter((c) => {
+            if (contestSearch) {
+                const query = contestSearch.toLowerCase();
+                const matchesSearch = c.title?.toLowerCase().includes(query) || c.id?.toString().includes(query);
+                if (!matchesSearch) return false;
+            }
+
             if (contestFilter === "HOSTED") return c.hostUserId === uid;
             if (contestFilter === "INVITED") return c.isPrivate && c.invitedEmails?.includes(profileForm.email);
             if (contestFilter === "LIVE") {
@@ -1006,7 +1116,7 @@ function Dashboard() {
             }
             return true;
         });
-    }, [contests, contestFilter, profileForm.email]);
+    }, [contests, contestFilter, profileForm.email, contestSearch]);
     
     const filteredLanguagesList = useMemo(() => {
         if (!languageSearch.trim()) return SUPPORTED_TRANSLATION_LANGUAGES;
@@ -1022,6 +1132,45 @@ function Dashboard() {
         return leaderboard.find(r => r.userId === uid);
     }, [leaderboard]);
 
+    // Data for Overview Deep Analytics
+    const topicStats = useMemo(() => {
+        const tStats = {};
+        problems.forEach(p => {
+            if (p.userStatus === "SOLVED" && p.topic) {
+                tStats[p.topic] = (tStats[p.topic] || 0) + 1;
+            }
+        });
+        return Object.entries(tStats).sort((a,b) => b[1] - a[1]).slice(0, 5);
+    }, [problems]);
+    const maxTopicStat = topicStats.length > 0 ? topicStats[0][1] : 1;
+
+    // SVG Line chart data for Recent Activity Pulse
+    const pulsePathData = useMemo(() => {
+        if(submissions.length === 0) return null;
+        const last7Days = Array.from({length: 7}, (_, i) => {
+            const d = new Date();
+            d.setDate(d.getDate() - (6 - i));
+            return d.toISOString().split("T")[0];
+        });
+        const pulseData = last7Days.map(dateStr => {
+            return submissions.filter(s => s.submittedAt && s.submittedAt.startsWith(dateStr)).length;
+        });
+        const maxPulse = Math.max(...pulseData, 5);
+        
+        const pathCoords = pulseData.map((val, i) => {
+            const x = (i / 6) * 100;
+            const y = 100 - ((val / maxPulse) * 100);
+            return `${x},${y}`;
+        });
+
+        return {
+            line: `M 0,${100 - (pulseData[0]/maxPulse)*100} ` + pulseData.map((val,i) => `L ${(i/6)*100},${100 - (val/maxPulse)*100}`).join(" "),
+            fill: `M 0,100 L 0,${100 - (pulseData[0]/maxPulse)*100} ` + pulseData.map((val,i) => `L ${(i/6)*100},${100 - (val/maxPulse)*100}`).join(" ") + ` L 100,100 Z`,
+            points: pathCoords.map((coord, i) => ({coord, val: pulseData[i], day: last7Days[i]}))
+        };
+    }, [submissions]);
+
+
     const visualRank = activeUserStanding?.currentRank || "—";
     const computedAccuracy = activeUserStanding?.acceptanceRate
         ? `${activeUserStanding.acceptanceRate.toFixed(1)}%`
@@ -1034,6 +1183,8 @@ function Dashboard() {
     const animatedAccuracyTenths = useCountUp(Math.round(accuracyNumeric * 10));
     const animatedRank = useCountUp(typeof visualRank === "number" ? visualRank : 0);
     const animatedStreak = useCountUp(stats.currentStreak || 0);
+    const animatedTotalScore = useCountUp(stats.totalScore || 0);
+    const animatedSubs = useCountUp(submissions.length);
 
     const donutTotal = (solvedCategories.EASY + solvedCategories.MEDIUM + solvedCategories.HARD) || 1;
     const easyPct = (solvedCategories.EASY / donutTotal) * 100;
@@ -1065,7 +1216,7 @@ function Dashboard() {
                         <button type="button" title="Submissions" className={`hq-nav-btn ${activeTab === "submissions" ? "active" : ""}`} onClick={() => { setActiveTab("submissions"); setInspectedContest(null); }}>
                             <History size={16} /> <span>Submissions</span>
                         </button>
-                        <button type="button" title="Certificates" className={`hq-nav-btn ${activeTab === "certificates" ? "active" : ""}`} onClick={() => { setActiveTab("certificates"); setInspectedContest(null); }}>
+                        <button type="button" title="Certificates" className={`hq-nav-btn ${activeTab === "certificates" ? "active" : ""}`} onClick={() => { setActiveTab("certificates"); setInspectedContest(null); setCertTab("MILESTONES"); }}>
                             <Award size={16} /> <span>Certificates</span>
                         </button>
                         <button type="button" title="Support" className={`hq-nav-btn ${activeTab === "support" ? "active" : ""}`} onClick={() => { setActiveTab("support"); setInspectedContest(null); }}>
@@ -1078,7 +1229,13 @@ function Dashboard() {
                 </div>
 
                 <div className="hq-sidebar-user-tag" onClick={() => { setActiveTab("profile"); setInspectedContest(null); }}>
-                    <div className="avatar-placeholder">{profileForm.name?.charAt(0).toUpperCase() || "U"}</div>
+                    <div className="avatar-placeholder">
+                        {currentAvatarUrl ? (
+                            <img src={currentAvatarUrl} alt="avatar" style={{width:'100%', height:'100%', borderRadius:'6px', objectFit:'cover'}} />
+                        ) : (
+                            (profileForm.name || "U")[0].toUpperCase()
+                        )}
+                    </div>
                     <div className="user-meta">
                         <h4>{profileForm.name || "User"}</h4>
                         <span>@{profileForm.username || "username"}</span>
@@ -1122,7 +1279,8 @@ function Dashboard() {
                             </button>
                         </div>
 
-                        <div className="analytics-summary-grid grid-4-cols">
+                        {/* HIGH-LEVEL 8 METRICS GRID */}
+                        <div className="analytics-summary-grid grid-4-cols" style={{marginBottom: '16px'}}>
                             <div className="metric-card-box total-solved-box">
                                 <div className="card-inner">
                                     <div className="card-info">
@@ -1149,73 +1307,134 @@ function Dashboard() {
                                         <span className="card-lbl">Global Rank</span>
                                         <h3 className="card-val">{visualRank === "—" ? "—" : `#${animatedRank}`}</h3>
                                     </div>
-                                    <div className="card-icon-wrap"><Award size={18} /></div>
+                                    <div className="card-icon-wrap"><Trophy size={18} /></div>
                                 </div>
                             </div>
 
-                            <div className="metric-card-box streak-box">
+                            <div className="metric-card-box total-score-box">
                                 <div className="card-inner">
                                     <div className="card-info">
-                                        <span className="card-lbl">Streak Fire</span>
-                                        <h3 className="card-val">{animatedStreak} 🔥</h3>
+                                        <span className="card-lbl">Total Score</span>
+                                        <h3 className="card-val">{animatedTotalScore}</h3>
                                     </div>
-                                    <div className="card-icon-wrap"><Flame size={18} /></div>
+                                    <div className="card-icon-wrap" style={{ color: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.08)' }}><Sparkles size={18} /></div>
+                                </div>
+                            </div>
+
+                            <div className="metric-card-box lang-highlight-box" style={{ borderLeft: '3px solid #f59e0b' }}>
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Top Language</span>
+                                        <h3 className="card-val" style={{fontSize: '20px', marginTop: '2px'}}>{topLanguage}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.08)' }}><Code2 size={18} /></div>
+                                </div>
+                            </div>
+
+                            <div className="metric-card-box cert-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Certificates</span>
+                                        <h3 className="card-val">{certificates.length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#ec4899', backgroundColor: 'rgba(236, 72, 153, 0.08)' }}><Award size={18} /></div>
+                                </div>
+                            </div>
+
+                            <div className="metric-card-box arenas-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Arenas Available</span>
+                                        <h3 className="card-val">{contests.length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.08)' }}><ClipboardList size={18} /></div>
+                                </div>
+                            </div>
+
+                            <div className="metric-card-box sub-count-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Total Submissions</span>
+                                        <h3 className="card-val">{animatedSubs}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#64748b', backgroundColor: 'rgba(100, 116, 139, 0.08)' }}><Terminal size={18} /></div>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="detailed-section-card mb-4" style={{ marginBottom: '20px' }}>
-                            <div className="card-header-styled justify-between">
-                                <div className="flex-cell-center gap-2">
-                                    <Calendar size={14} />
-                                    <h4>Submission Activity Heatmap</h4>
+                        {/* DEEP ANALYTICS GRAPHS ROW 1 */}
+                        <div className="overview-analytics-grid" style={{ marginBottom: '16px' }}>
+                            <div className="detailed-section-card">
+                                <div className="card-header-styled">
+                                    <TrendingUp size={14} />
+                                    <h4>7-Day Activity Pulse</h4>
                                 </div>
-                                <span className="activity-total-tag">{submissions.length} Total Submissions</span>
-                            </div>
-                            
-                            <div className="heatmap-section-wrapper">
-                                <div className="heatmap-scroll-area">
-                                    <div className="heatmap-months-flex">
-                                        {heatmapMonths.map((m) => (
-                                            <div key={`${m.year}-${m.monthName}`} className="heatmap-month-block">
-                                                <span className="heatmap-month-label">{m.monthName}</span>
-                                                <div className="heatmap-month-grid">
-                                                    {Array.from({ length: m.days[0]?.dayOfWeek || 0 }).map((_, padIdx) => (
-                                                        <div key={`pad-${padIdx}`} className="heatmap-cell level-empty" />
-                                                    ))}
-
-                                                    {m.days.map((day) => (
-                                                        <div 
-                                                            key={day.dateStr} 
-                                                            className={`heatmap-cell level-${day.level}`}
-                                                            title={`${day.count} submission(s) on ${day.dateStr}`}
-                                                        />
-                                                    ))}
-                                                </div>
+                                <div className="pulse-chart-container" style={{ padding: '20px', height: '220px', position: 'relative', display: 'flex', flexDirection: 'column' }}>
+                                    {pulsePathData ? (
+                                        <div style={{ flex: 1, position: 'relative', width: '100%', height: '100%' }}>
+                                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
+                                                <defs>
+                                                    <linearGradient id="pulseGrad" x1="0" y1="0" x2="0" y2="1">
+                                                        <stop offset="0%" stopColor="rgba(239, 68, 68, 0.3)" />
+                                                        <stop offset="100%" stopColor="rgba(239, 68, 68, 0.0)" />
+                                                    </linearGradient>
+                                                </defs>
+                                                <path d={pulsePathData.fill} fill="url(#pulseGrad)" />
+                                                <path d={pulsePathData.line} fill="none" stroke="#ef4444" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                                                {pulsePathData.points.map((pt, i) => {
+                                                    const [x, y] = pt.coord.split(',');
+                                                    return (
+                                                        <circle key={i} cx={x} cy={y} r="3" fill="#ffffff" stroke="#ef4444" strokeWidth="2" className="pulse-point">
+                                                            <title>{pt.val} submissions on {pt.day}</title>
+                                                        </circle>
+                                                    );
+                                                })}
+                                            </svg>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', fontSize: '10px', color: '#a1a1aa', fontWeight: '700' }}>
+                                                <span>6 Days Ago</span>
+                                                <span>Today</span>
                                             </div>
-                                        ))}
-                                    </div>
+                                        </div>
+                                    ) : (
+                                        <div className="flex-cell-center justify-center w-full" style={{ height: '100%', color: '#a1a1aa', fontSize: '12.5px', fontWeight: '700' }}>No activity in the last 7 days.</div>
+                                    )}
                                 </div>
+                            </div>
 
-                                <div className="heatmap-footer">
-                                    <span className="text-dim">Less</span>
-                                    <div className="heatmap-legend">
-                                        <span className="heatmap-cell level-0" />
-                                        <span className="heatmap-cell level-1" />
-                                        <span className="heatmap-cell level-2" />
-                                        <span className="heatmap-cell level-3" />
-                                        <span className="heatmap-cell level-4" />
-                                    </div>
-                                    <span className="text-dim">More</span>
+                            <div className="detailed-section-card">
+                                <div className="card-header-styled">
+                                    <Target size={14} />
+                                    <h4>Topic Mastery (Top 5)</h4>
+                                </div>
+                                <div className="topic-mastery-body custom-scroll" style={{ padding: '20px', height: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                    {topicStats.length === 0 ? (
+                                        <div className="flex-cell-center justify-center w-full" style={{ height: '100%', color: '#a1a1aa', fontSize: '12.5px', fontWeight: '700' }}>Solve problems to unlock topic mastery.</div>
+                                    ) : (
+                                        topicStats.map(([topic, count], idx) => {
+                                            const pct = (count / maxTopicStat) * 100;
+                                            return (
+                                                <div key={topic} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', color: '#18181b' }}>
+                                                        <span>{topic}</span>
+                                                        <span style={{ color: '#71717a' }}>{count}</span>
+                                                    </div>
+                                                    <div style={{ width: '100%', height: '6px', backgroundColor: '#f4f4f5', borderRadius: '100px', overflow: 'hidden' }}>
+                                                        <div style={{ height: '100%', width: `${pct}%`, backgroundColor: ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'][idx % 5], borderRadius: '100px', transition: 'width 0.8s ease' }} />
+                                                    </div>
+                                                </div>
+                                            );
+                                        })
+                                    )}
                                 </div>
                             </div>
                         </div>
 
+                        {/* DIFFICULTY & HEATMAP ROWS */}
                         <div className="overview-analytics-grid">
                             <div className="detailed-section-card">
                                 <div className="card-header-styled">
                                     <Activity size={14} />
-                                    <h4>Difficulty Mastered</h4>
+                                    <h4>Difficulty Mastery</h4>
                                 </div>
                                 <div className="donut-and-bars-wrapper">
                                     <div className="donut-chart-container">
@@ -1277,37 +1496,49 @@ function Dashboard() {
                             </div>
 
                             <div className="detailed-section-card">
-                                <div className="card-header-styled">
-                                    <Terminal size={14} />
-                                    <h4>Language Distribution</h4>
+                                <div className="card-header-styled justify-between">
+                                    <div className="flex-cell-center gap-2">
+                                        <Calendar size={14} />
+                                        <h4>Submission Heatmap</h4>
+                                    </div>
+                                    <span className="activity-total-tag">All Time</span>
                                 </div>
-                                <div className="language-analytics-body">
-                                    {sortedLanguages.length === 0 ? (
-                                        <p className="no-data-hint">Submit code in any language to render distribution charts.</p>
-                                    ) : (
-                                        <>
-                                            <div className="lang-stacked-bar">
-                                                {sortedLanguages.map((item, index) => (
-                                                    <div 
-                                                        key={item.lang} 
-                                                        className={`lang-segment lang-color-${index % 5}`} 
-                                                        style={{ width: `${item.percentage}%` }}
-                                                        title={`${item.lang}: ${item.percentage}%`}
-                                                    />
-                                                ))}
-                                            </div>
+                                
+                                <div className="heatmap-section-wrapper" style={{ flex: 1 }}>
+                                    <div className="heatmap-scroll-area custom-scroll-h">
+                                        <div className="heatmap-months-flex">
+                                            {heatmapMonths.map((m) => (
+                                                <div key={`${m.year}-${m.monthName}`} className="heatmap-month-block">
+                                                    <span className="heatmap-month-label">{m.monthName}</span>
+                                                    <div className="heatmap-month-grid">
+                                                        {Array.from({ length: m.days[0]?.dayOfWeek || 0 }).map((_, padIdx) => (
+                                                            <div key={`pad-${padIdx}`} className="heatmap-cell level-empty" />
+                                                        ))}
 
-                                            <div className="lang-legend-grid">
-                                                {sortedLanguages.map((item, index) => (
-                                                    <div key={item.lang} className="lang-legend-item">
-                                                        <span className={`lang-dot lang-color-${index % 5}`} />
-                                                        <span className="lang-name">{item.lang}</span>
-                                                        <span className="lang-pct">{item.percentage}%</span>
+                                                        {m.days.map((day) => (
+                                                            <div 
+                                                                key={day.dateStr} 
+                                                                className={`heatmap-cell level-${day.level}`}
+                                                                title={`${day.count} submission(s) on ${day.dateStr}`}
+                                                            />
+                                                        ))}
                                                     </div>
-                                                ))}
-                                            </div>
-                                        </>
-                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="heatmap-footer" style={{ marginTop: 'auto' }}>
+                                        <span className="text-dim">Less</span>
+                                        <div className="heatmap-legend">
+                                            <span className="heatmap-cell level-0" />
+                                            <span className="heatmap-cell level-1" />
+                                            <span className="heatmap-cell level-2" />
+                                            <span className="heatmap-cell level-3" />
+                                            <span className="heatmap-cell level-4" />
+                                        </div>
+                                        <span className="text-dim">More</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1703,27 +1934,48 @@ function Dashboard() {
                                         type="button"
                                         className="hero-action-btn font-bold"
                                         onClick={() => {
-                                            setEditingContestId(null);
-                                            setWizardStep(1);
-                                            setContestForm({
-                                                title: "",
-                                                description: "",
-                                                startTime: "",
-                                                endTime: "",
-                                                durationMinutes: 60,
-                                                isPrivate: false,
-                                                allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
-                                                selectedProblemIds: [],
-                                                customProblems: [],
-                                                invitedEmailsList: []
-                                            });
-                                            setEmailDraft("");
-                                            setEmailDraftError("");
-                                            setShowCreateContestModal(true);
+                                            const isVerified = user?.isHostVerified || user?.role === 'ADMIN';
+                                            if (isVerified) {
+                                                setEditingContestId(null);
+                                                setWizardStep(1);
+                                                setContestForm({
+                                                    title: "",
+                                                    description: "",
+                                                    startTime: "",
+                                                    endTime: "",
+                                                    durationMinutes: 60,
+                                                    isPrivate: false,
+                                                    allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
+                                                    selectedProblemIds: [],
+                                                    customProblems: [],
+                                                    invitedEmailsList: []
+                                                });
+                                                setEmailDraft("");
+                                                setEmailDraftError("");
+                                                setShowCreateContestModal(true);
+                                            } else {
+                                                setShowHostReqModal(true);
+                                            }
                                         }}
                                     >
                                         <Plus size={15} /> <span>Host New Assessment</span>
                                     </button>
+                                </div>
+
+                                <div className="hq-action-bar">
+                                    <div className="hq-search-wrapper">
+                                        <Search size={15} className="search-tint" />
+                                        <input type="text" placeholder="Search assessments by title or ID..." value={contestSearch} onChange={(e) => setContestSearch(e.target.value)} />
+                                        {contestSearch && <button className="hq-search-clear-btn" onClick={() => setContestSearch("")} type="button"><X size={13} /></button>}
+                                    </div>
+
+                                    <div className="hq-pill-scroll custom-scroll-h mb-0">
+                                        {[{ key: "ALL", label: "All Arenas" }, { key: "LIVE", label: "Active Now" }, { key: "INVITED", label: "Invitations" }, { key: "HOSTED", label: "Hosted by Me" }].map((item) => (
+                                            <button type="button" key={item.key} className={`hq-topic-pill font-bold ${contestFilter === item.key ? "active" : ""}`} onClick={() => setContestFilter(item.key)}>
+                                                <span>{item.label}</span>
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
 
                                 {contestSuccessMsg.text && (
@@ -1735,24 +1987,6 @@ function Dashboard() {
                                         </button>
                                     </div>
                                 )}
-
-                                <div className="hq-pill-scroll custom-scroll-h mb-3">
-                                    {[
-                                        { key: "ALL", label: "All Arenas" },
-                                        { key: "LIVE", label: "Active Now" },
-                                        { key: "INVITED", label: "Invitations" },
-                                        { key: "HOSTED", label: "Hosted by Me" }
-                                    ].map((item) => (
-                                        <button
-                                            type="button"
-                                            key={item.key}
-                                            className={`hq-topic-pill font-bold ${contestFilter === item.key ? "active" : ""}`}
-                                            onClick={() => setContestFilter(item.key)}
-                                        >
-                                            <span>{item.label}</span>
-                                        </button>
-                                    ))}
-                                </div>
 
                                 <div className="contests-cards-grid">
                                     {filteredContests.length === 0 ? (
@@ -1794,19 +2028,19 @@ function Dashboard() {
 
                                                     <div className="contest-meta-info">
                                                         <div className="meta-info-row font-bold">
-                                                            <Calendar size={13} />
+                                                            <Calendar size={13} /> 
                                                             <span>Start: {new Date(c.startTime).toLocaleString()}</span>
                                                         </div>
                                                         <div className="meta-info-row font-bold">
-                                                            <Clock size={13} />
+                                                            <Clock size={13} /> 
                                                             <span>End: {new Date(c.endTime).toLocaleString()}</span>
                                                         </div>
                                                         <div className="meta-info-row font-bold">
-                                                            <Gauge size={13} />
+                                                            <Gauge size={13} /> 
                                                             <span>Duration: {c.durationMinutes ? `${c.durationMinutes} min` : "—"} per candidate</span>
                                                         </div>
                                                         <div className="meta-info-row font-bold">
-                                                            <Users size={13} />
+                                                            <Users size={13} /> 
                                                             <span>{c.totalParticipants || 0} Candidates enrolled</span>
                                                         </div>
                                                     </div>
@@ -2040,6 +2274,9 @@ function Dashboard() {
                                         </button>
                                     )}
                                 </div>
+                                <button type="button" className="hq-discard-btn micro-btn font-bold" onClick={downloadGlobalCSV}>
+                                    <FileText size={13} className="inline-spacer" /> Export
+                                </button>
                             </div>
                         </div>
 
@@ -2267,13 +2504,41 @@ function Dashboard() {
                 )}
 
                 {/* ========================================================================= */}
-                {/* 7. CERTIFICATES VIEW                                                      */}
+                {/* 7. CERTIFICATES VIEW (WITH COURSES)                                       */}
                 {/* ========================================================================= */}
                 {activeTab === "certificates" && (
                     <div className="hq-view-content animate-view-entry">
-                        <div className="hq-view-header-clean">
-                            <h2>My Credentials & Achievements</h2>
-                            <p>Claim, view, and print official verified certificates earned on CodeXO.</p>
+                        <div className="hq-view-header-clean flex-row-header">
+                            <div>
+                                <h2>Credentials & Training Hub</h2>
+                                <p>Complete platform milestones or official courses to earn verifiable digital credentials.</p>
+                            </div>
+                        </div>
+
+                        <div className="hq-pill-scroll custom-scroll-h mb-3">
+                            <span className="pill-group-title"><Award size={13} /> Section:</span>
+                            <button
+                                type="button"
+                                className={`hq-topic-pill font-bold ${certTab === "MILESTONES" ? "active" : ""}`}
+                                onClick={() => setCertTab("MILESTONES")}
+                            >
+                                <span>Platform Milestones</span>
+                            </button>
+                            <button
+                                type="button"
+                                className={`hq-topic-pill font-bold ${certTab === "COURSES" ? "active" : ""}`}
+                                onClick={() => setCertTab("COURSES")}
+                            >
+                                <span>Certification Courses</span>
+                            </button>
+                            <button
+                                type="button"
+                                className={`hq-topic-pill font-bold ${certTab === "CLAIMED" ? "active" : ""}`}
+                                onClick={() => setCertTab("CLAIMED")}
+                            >
+                                <span>My Credentials</span>
+                                {certificates.length > 0 && <span className="hq-badge count-badge ml-1" style={{backgroundColor: certTab === 'CLAIMED' ? 'rgba(255,255,255,0.2)' : 'rgba(239,68,68,0.1)', color: certTab==='CLAIMED'?'#fff':'#ef4444', padding: '1px 5px', fontSize: '9px', borderRadius: '4px'}}>{certificates.length}</span>}
+                            </button>
                         </div>
 
                         {certMessage.text && (
@@ -2290,81 +2555,137 @@ function Dashboard() {
                             </div>
                         )}
 
-                        <div className="cert-section-title">
-                            <Award size={16} /> <h3>Available Platform Milestones</h3>
-                        </div>
+                        {certTab === "MILESTONES" && (
+                            <div className="animate-view-entry">
+                                <div className="milestones-grid">
+                                    {MILESTONES_DEF.map((m) => {
+                                        const isClaimed = certificates.some(c => c.milestoneType === m.type);
+                                        const isEligible = totalSolved >= m.reqCount;
 
-                        <div className="milestones-grid">
-                            {MILESTONES_DEF.map((m) => {
-                                const isClaimed = certificates.some(c => c.milestoneType === m.type);
-                                const isEligible = totalSolved >= m.reqCount;
-
-                                return (
-                                    <div key={m.type} className={`milestone-card ${isClaimed ? "claimed" : isEligible ? "eligible" : "locked"}`}>
-                                        <div className="milestone-badge">
-                                            {isClaimed ? <Check size={18} /> : <Award size={18} />}
-                                        </div>
-                                        <div className="milestone-content">
-                                            <h4 className="font-bold">{m.title}</h4>
-                                            <p>{m.description}</p>
-                                            <div className="milestone-progress">
-                                                <span className="font-bold">Progress: {totalSolved} / {m.reqCount} solved</span>
-                                                <div className="milestone-track">
-                                                    <div
-                                                        className="milestone-fill"
-                                                        style={{ width: `${Math.min(100, (totalSolved / m.reqCount) * 100)}%` }}
-                                                    />
+                                        return (
+                                            <div key={m.type} className={`milestone-card ${isClaimed ? "claimed" : isEligible ? "eligible" : "locked"}`}>
+                                                <div className="milestone-badge">
+                                                    {isClaimed ? <Check size={18} /> : <Award size={18} />}
+                                                </div>
+                                                <div className="milestone-content">
+                                                    <h4 className="font-bold">{m.title}</h4>
+                                                    <p>{m.description}</p>
+                                                    <div className="milestone-progress">
+                                                        <span className="font-bold">Progress: {totalSolved} / {m.reqCount} solved</span>
+                                                        <div className="milestone-track">
+                                                            <div
+                                                                className="milestone-fill"
+                                                                style={{ width: `${Math.min(100, (totalSolved / m.reqCount) * 100)}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="milestone-action">
+                                                    {isClaimed ? (
+                                                        <span className="hq-badge state-solved font-bold"><Check size={11} /> Claimed</span>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            className="hq-submit-btn micro-btn font-bold"
+                                                            disabled={!isEligible || claimingMilestone === m.type}
+                                                            onClick={() => handleClaimCertificate(m.type)}
+                                                        >
+                                                            {claimingMilestone === m.type ? "Claiming..." : isEligible ? "Claim Certificate" : "Locked"}
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
-                                        </div>
-                                        <div className="milestone-action">
-                                            {isClaimed ? (
-                                                <span className="hq-badge state-solved font-bold"><Check size={11} /> Claimed</span>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    className="hq-submit-btn micro-btn font-bold"
-                                                    disabled={!isEligible || claimingMilestone === m.type}
-                                                    onClick={() => handleClaimCertificate(m.type)}
-                                                >
-                                                    {claimingMilestone === m.type ? "Claiming..." : isEligible ? "Claim Certificate" : "Locked"}
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-
-                        <div className="cert-section-title" style={{ marginTop: "32px" }}>
-                            <FileText size={16} /> <h3>Your Claimed Credentials ({certificates.length})</h3>
-                        </div>
-
-                        {loading ? (
-                            <div className="hq-loader-spinner"><div className="micro-spinner" /> Loading certificates...</div>
-                        ) : certificates.length === 0 ? (
-                            <div className="hq-empty-state">
-                                <Award size={32} />
-                                <p>You have not unlocked any certificates yet. Complete milestones above to earn your credentials!</p>
+                                        );
+                                    })}
+                                </div>
                             </div>
-                        ) : (
-                            <div className="claimed-certs-grid">
-                                {certificates.map((cert) => (
-                                    <div key={cert.id} className="cert-credential-card" onClick={() => setSelectedCert(cert)}>
-                                        <div className="cert-card-header">
-                                            <div className="cert-logo-mark">Code<span>XO</span></div>
-                                            <span className="cert-hash-tag font-bold">{cert.certificateHash}</span>
-                                        </div>
-                                        <div className="cert-card-body">
-                                            <h4 className="font-bold">{cert.title}</h4>
-                                            <p>{cert.description}</p>
-                                        </div>
-                                        <div className="cert-card-footer">
-                                            <span className="cert-date font-bold">Issued: {new Date(cert.issuedAt).toLocaleDateString()}</span>
-                                            <button type="button" className="cert-view-btn font-bold">Inspect & Print <ExternalLink size={12} /></button>
-                                        </div>
+                        )}
+
+                        {certTab === "COURSES" && (
+                            <div className="animate-view-entry">
+                                {loading ? (
+                                    <div className="hq-loader-spinner"><div className="micro-spinner" /> Fetching courses...</div>
+                                ) : courses.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <BookOpen size={32} />
+                                        <p>No active courses available right now. Check back later!</p>
                                     </div>
-                                ))}
+                                ) : (
+                                    <div className="contests-cards-grid">
+                                        {courses.map(course => {
+                                            const milestoneId = "COURSE_" + course.title.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+                                            const isClaimed = certificates.some(c => c.milestoneType === milestoneId);
+                                            
+                                            return (
+                                            <div key={course.id} className="asm-card">
+                                                <div className="asm-card-top-accent" style={{ background: 'linear-gradient(90deg, #3b82f6, #8b5cf6)' }} />
+                                                <div className="contest-card-header">
+                                                    <div className="contest-status-pills">
+                                                        <span className="hq-badge state-solved"><CheckCircle2 size={12} className="inline-spacer"/> Auto-Certificate</span>
+                                                        <span className="diff-pill med-pill">{course.skill}</span>
+                                                    </div>
+                                                    <h3 className="contest-title">{course.title}</h3>
+                                                </div>
+                                                <p className="contest-description">{course.description || "Test your knowledge with multiple-choice questions."}</p>
+                                                
+                                                <div className="contest-meta-info" style={{ marginTop: '10px' }}>
+                                                    <div className="meta-info-row font-bold">
+                                                        <BookOpen size={13} /> <span>{course.questions?.length || 0} Questions</span>
+                                                    </div>
+                                                    <div className="meta-info-row font-bold">
+                                                        <Award size={13} /> <span>Requires 70% to pass</span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="contest-card-footer">
+                                                    {isClaimed ? (
+                                                        <span className="hq-badge state-solved font-bold w-full flex-cell-center justify-center py-2"><Check size={13} className="inline-spacer"/> Course Completed</span>
+                                                    ) : (
+                                                        <button 
+                                                            className="hq-submit-btn font-bold flex-cell-center gap-1 justify-center"
+                                                            style={{ width: '100%' }}
+                                                            onClick={() => navigate(`/course/${course.id}`)}
+                                                        >
+                                                            <Play size={14} fill="currentColor" /> Start Certification
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )})}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {certTab === "CLAIMED" && (
+                            <div className="animate-view-entry">
+                                {loading ? (
+                                    <div className="hq-loader-spinner"><div className="micro-spinner" /> Loading certificates...</div>
+                                ) : certificates.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <Award size={32} />
+                                        <p>You have not unlocked any certificates yet. Complete milestones or courses above to earn your credentials!</p>
+                                    </div>
+                                ) : (
+                                    <div className="claimed-certs-grid">
+                                        {certificates.map((cert) => (
+                                            <div key={cert.id} className="cert-credential-card" onClick={() => setSelectedCert(cert)}>
+                                                <div className="cert-card-header">
+                                                    <div className="cert-logo-mark">Code<span>XO</span></div>
+                                                    <span className="cert-hash-tag font-bold">{cert.certificateHash}</span>
+                                                </div>
+                                                <div className="cert-card-body">
+                                                    <h4 className="font-bold">{cert.title}</h4>
+                                                    <p>{cert.description}</p>
+                                                </div>
+                                                <div className="cert-card-footer">
+                                                    <span className="cert-date font-bold">Issued: {new Date(cert.issuedAt).toLocaleDateString()}</span>
+                                                    <button type="button" className="cert-view-btn font-bold">Inspect & Print <ExternalLink size={12} /></button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -2583,6 +2904,38 @@ function Dashboard() {
                                 <form className="hq-form-layout" onSubmit={handleProfileUpdate}>
                                     {settingsSection === "profile" && (
                                         <>
+                                            <div className="admin-user-edit-header mb-3 flex-cell-center gap-2" style={{paddingBottom: '20px', borderBottom: '1px solid #e4e4e7'}}>
+                                                <div className="avatar-wrapper" style={{position: 'relative', width: '64px', height: '64px'}}>
+                                                    {currentAvatarUrl ? (
+                                                        <img src={currentAvatarUrl} alt="avatar" style={{width:'100%', height:'100%', borderRadius:'50%', objectFit:'cover', border: '2px solid #f4f4f5'}} />
+                                                    ) : (
+                                                        <div className="avatar-placeholder" style={{width:'100%', height:'100%', borderRadius:'50%', fontSize:'24px'}}>{(profileForm.name || profileForm.username || "U")[0].toUpperCase()}</div>
+                                                    )}
+                                                    <label className="camera-btn" style={{position: 'absolute', bottom: '-4px', right: '-4px', backgroundColor: '#18181b', color: '#fff', padding: '4px', borderRadius: '50%', cursor: 'pointer', border: '2px solid #fff'}}>
+                                                        <Camera size={12} />
+                                                        <input type="file" accept="image/*" hidden onChange={handleProfilePicUpload} />
+                                                    </label>
+                                                </div>
+                                                <div style={{flex: 1, marginLeft: '10px'}}>
+                                                    <h4 style={{margin: 0, fontSize: '18px', fontWeight: '800', color: '#18181b'}}>{profileForm.name}</h4>
+                                                    <span className="text-dim text-xs font-bold">@{profileForm.username}</span>
+                                                </div>
+                                            </div>
+
+                                            {profileForm.organizationDetails && (
+                                                <div className="org-details-box custom-scroll" style={{marginBottom: '20px', backgroundColor: '#fafafa', border: '1px solid #e4e4e7', borderRadius: '8px', padding: '12px', fontSize: '12.5px', color: '#3f3f46'}}>
+                                                    <span className="font-bold flex-cell-center gap-1 mb-1" style={{color:'#18181b'}}><Building2 size={13}/> Organization Details:</span>
+                                                    <pre style={{whiteSpace: 'pre-wrap', margin: '4px 0', fontFamily: 'inherit', fontWeight: '600'}}>{profileForm.organizationDetails}</pre>
+                                                    <div style={{marginTop: '10px'}}>
+                                                        {profileForm.isHostVerified ? (
+                                                            <span className="hq-badge state-solved flex-cell-center gap-1" style={{display: 'inline-flex'}}><ShieldCheck size={12}/> Verified Assessment Host</span>
+                                                        ) : (
+                                                            <span className="hq-badge state-attempted flex-cell-center gap-1" style={{display: 'inline-flex', backgroundColor: '#fffbeb', color: '#d97706', borderColor: '#fde68a'}}><Clock size={12}/> Verification Pending</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+
                                             <h4 className="settings-sub-heading">Primary Identity</h4>
                                             <div className="hq-form-row-twin">
                                                 <div className="hq-input-group">
@@ -3304,7 +3657,6 @@ function Dashboard() {
                                                 {contestForm.isPrivate && <li><strong>Invited Candidates:</strong> {contestForm.invitedEmailsList.length}</li>}
                                                 <li><strong>Selected Library Problems:</strong> {contestForm.selectedProblemIds.length}</li>
                                                 <li><strong>Created Custom Problems:</strong> {contestForm.customProblems.length}</li>
-                                                <li><strong>Allowed Languages:</strong> {contestForm.allowedLanguages.join(", ")}</li>
                                             </ul>
                                         </div>
                                     </div>
@@ -3330,6 +3682,118 @@ function Dashboard() {
                                     )}
                                 </div>
                             </form>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ========================================================================= */}
+            {/* APPLY FOR HOST VERIFICATION MODAL - RESTRUCTURED MULTI-FIELD FORM         */}
+            {/* ========================================================================= */}
+            {showHostReqModal && (
+                <div className="admin-modal-backdrop" onClick={() => setShowHostReqModal(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <Lock size={15} />
+                                <h3>Host Access Required</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setShowHostReqModal(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body custom-scroll">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '16px', lineHeight: '1.6', fontWeight: '600' }}>
+                                To create custom assessments and invite candidates, your organization must be verified by an administrator. Please provide your details below.
+                            </p>
+                            
+                            {profileForm.organizationDetails ? (
+                                <div className="org-details-box" style={{backgroundColor: '#fffbeb', borderColor: '#fde68a', color: '#92400e', padding: '12px', borderRadius: '8px', fontSize: '12.5px', fontWeight: '700'}}>
+                                    <Clock size={14} className="inline-spacer"/> Your host verification request is currently under review by the admin team.
+                                </div>
+                            ) : (
+                                <form onSubmit={handleHostVerificationSubmit} className="hq-form-layout">
+                                    <div className="hq-form-row-twin">
+                                        <div className="hq-input-group mb-0">
+                                            <label className="font-bold">Organization / Company Name</label>
+                                            <input 
+                                                className="hq-select-input" 
+                                                value={hostReqForm.companyName} 
+                                                onChange={(e) => setHostReqForm({...hostReqForm, companyName: e.target.value})} 
+                                                placeholder="e.g. TechCorp Inc." 
+                                                required
+                                            />
+                                        </div>
+                                        <div className="hq-input-group mb-0">
+                                            <label className="font-bold">Your Designation / Role</label>
+                                            <input 
+                                                className="hq-select-input" 
+                                                value={hostReqForm.designation} 
+                                                onChange={(e) => setHostReqForm({...hostReqForm, designation: e.target.value})} 
+                                                placeholder="e.g. Senior Recruiter" 
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="hq-form-row-twin mt-3">
+                                        <div className="hq-input-group mb-0">
+                                            <label className="font-bold">Expected Monthly Candidates</label>
+                                            <select 
+                                                className="hq-select-input font-bold" 
+                                                value={hostReqForm.expectedVolume} 
+                                                onChange={(e) => setHostReqForm({...hostReqForm, expectedVolume: e.target.value})}
+                                            >
+                                                <option value="1-50">1 - 50 Candidates</option>
+                                                <option value="51-200">51 - 200 Candidates</option>
+                                                <option value="200+">200+ Candidates</option>
+                                            </select>
+                                        </div>
+                                        <div className="hq-input-group mb-0">
+                                            <label className="font-bold">Company Website URL</label>
+                                            <input 
+                                                type="url"
+                                                className="hq-select-input" 
+                                                value={hostReqForm.websiteUrl} 
+                                                onChange={(e) => setHostReqForm({...hostReqForm, websiteUrl: e.target.value})} 
+                                                placeholder="https://techcorp.com" 
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="hq-input-group mt-3 mb-0">
+                                        <label className="font-bold">LinkedIn Profile (Optional)</label>
+                                        <input 
+                                            type="url"
+                                            className="hq-select-input" 
+                                            value={hostReqForm.linkedIn} 
+                                            onChange={(e) => setHostReqForm({...hostReqForm, linkedIn: e.target.value})} 
+                                            placeholder="https://linkedin.com/in/username" 
+                                        />
+                                    </div>
+
+                                    <div className="hq-input-group mt-3 mb-0">
+                                        <label className="font-bold">Primary Use Case</label>
+                                        <textarea 
+                                            rows="3" 
+                                            className="hq-textarea-input" 
+                                            value={hostReqForm.useCase} 
+                                            onChange={(e) => setHostReqForm({...hostReqForm, useCase: e.target.value})} 
+                                            placeholder="Describe how you plan to use the assessment platform..." 
+                                            required
+                                        />
+                                    </div>
+
+                                    <button 
+                                        type="submit"
+                                        className="hq-submit-btn font-bold justify-center w-full" 
+                                        style={{ width: '100%', marginTop: '20px' }}
+                                        disabled={isSubmittingHostReq}
+                                    >
+                                        {isSubmittingHostReq ? "Submitting Request..." : "Submit Verification Request"}
+                                    </button>
+                                </form>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -3432,7 +3896,7 @@ function Dashboard() {
                             </button>
                         </div>
 
-                        <div className="settings-frame-body ticket-thread-body">
+                        <div className="settings-frame-body ticket-thread-body custom-scroll">
                             <div className="ticket-thread-meta-row">
                                 <span className={`ticket-status-badge status-${selectedTicket.status?.toLowerCase()}`}>{selectedTicket.status}</span>
                                 <span className="diff-pill font-bold ticket-category-pill">{selectedTicket.category}</span>
@@ -3461,7 +3925,7 @@ function Dashboard() {
                                                 <div>
                                                     <strong>CodeXO Support</strong>
                                                     <span className="ticket-msg-time">
-                                                        {selectedTicket.resolvedAt ? new Date(selectedTicket.resolvedAt).toLocaleString() : "Response"}
+                                                        {selectedTicket.resolvedAt ? new Date(selectedTicket.resolvedAt).toLocaleString() : "Response Sent"}
                                                     </span>
                                                 </div>
                                             </div>
@@ -3479,7 +3943,7 @@ function Dashboard() {
                                     )
                                 ) : (
                                     <div className="ticket-thread-pending">
-                                        <RefreshCw size={14} />
+                                        <RefreshCw size={14} className="spinning" />
                                         <span>Our support team is reviewing this ticket. You'll see their reply here once it's resolved.</span>
                                     </div>
                                 )}
@@ -3487,7 +3951,7 @@ function Dashboard() {
 
                             <div className="hq-form-footer-action justify-between">
                                 <span className="asm-field-hint">Ticket last updated {new Date(selectedTicket.updatedAt || selectedTicket.createdAt).toLocaleString()}</span>
-                                <button type="button" className="hq-submit-btn font-bold" onClick={() => setSelectedTicket(null)}>Close</button>
+                                <button type="button" className="hq-submit-btn font-bold" onClick={() => setSelectedTicket(null)}>Close Window</button>
                             </div>
                         </div>
                     </div>

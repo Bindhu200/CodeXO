@@ -29,6 +29,13 @@ public class ChatService {
     private final SubmissionRepository submissionRepository;
     private final RestTemplate restTemplate;
 
+    // Fixed model names to current stable Gemini 1.5 versions
+    private static final String[] MODEL_FALLBACK_CHAIN = {
+            "gemini-1.5-flash",
+            "gemini-1.5-flash-8b",
+            "gemini-1.5-pro"
+    };
+
     public ChatService(UserRepository userRepository, SubmissionRepository submissionRepository) {
         this.userRepository = userRepository;
         this.submissionRepository = submissionRepository;
@@ -75,12 +82,6 @@ public class ChatService {
         return callGeminiApi(finalPrompt);
     }
 
-    private static final String[] MODEL_FALLBACK_CHAIN = {
-            "gemini-3.5-flash",
-            "gemini-3.6-flash",
-            "gemini-3.5-flash-lite"
-    };
-
     private String callGeminiApi(String promptText) {
         for (int i = 0; i < MODEL_FALLBACK_CHAIN.length; i++) {
             String model = MODEL_FALLBACK_CHAIN[i];
@@ -124,8 +125,6 @@ public class ChatService {
 
                 JsonNode candidates = root.path("candidates");
                 if (!candidates.isArray() || candidates.isEmpty()) {
-                    JsonNode promptFeedback = root.path("promptFeedback");
-                    log.warn("Gemini returned no candidates. Feedback: {}", promptFeedback);
                     return "⚠️ The AI was unable to generate a response for that prompt.";
                 }
 
@@ -139,12 +138,10 @@ public class ChatService {
                 boolean isRetryable = e.getStatusCode().value() == 503 || e.getStatusCode().value() == 500;
 
                 if (!isRetryable) {
-                    log.error("Non-retryable 5xx Error from Gemini API: {}", e.getResponseBodyAsString(), e);
                     return isLastModel ? "⚠️ AI service is currently unavailable." : null;
                 }
 
                 if (isLastAttempt) {
-                    log.error("Exhausted retries for Gemini API 5xx error. Body: {}", e.getResponseBodyAsString(), e);
                     return isLastModel ? "⚠️ AI service is currently overloaded. Please try again later." : null;
                 }
 
@@ -156,8 +153,8 @@ public class ChatService {
                 backoffMillis *= 2; 
 
             } catch (HttpClientErrorException e) {
-                log.error("HTTP 4xx Error from Gemini API (Auth/Quota/Bad Request): {}", e.getResponseBodyAsString(), e);
-                return "⚠️ AI service configuration or quota issue. Please try again later.";
+                log.error("HTTP 4xx Error from Gemini API: {}", e.getResponseBodyAsString(), e);
+                return "⚠️ AI service configuration or quota issue. Please check API keys.";
             } catch (Exception e) {
                 log.error("Unexpected error parsing Gemini API response", e);
                 return isLastModel ? "⚠️ An unexpected error occurred while contacting the AI." : null;

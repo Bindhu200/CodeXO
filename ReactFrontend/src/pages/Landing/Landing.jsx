@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchLandingStats, fetchPublicProblems, fetchPublicLeaderboard } from '../../services/api';
-import FaqBot from '../../components/FaqBot/FaqBot.jsx';
+import ChatBot from '../../components/ChatBot/ChatBot.jsx';
 import './Landing.css';
 
 /* ============================================================
@@ -158,11 +158,12 @@ const TESTIMONIALS = [
   { quote: 'We run our whole cohort through CodeXO. The leaderboard alone does more for engagement than any lecture.', name: 'Lena K.', role: 'Program Director', initials: 'LK' },
 ];
 
+// Added missing FAQS array
 const FAQS = [
-  { q: 'Is CodeXO free to use?', a: 'Yes. The core problem library, judging engine, and personal analytics are completely free for developers.' },
-  { q: 'Which languages are supported?', a: 'CodeXO judges submissions in Java, JavaScript, Python, and C++, each equipped with an isolated compiler environment.' },
-  { q: 'How fast is a submission judged?', a: 'Most submissions return a verdict in under a second. Code runs against hidden test cases in a sandbox.' },
-  { q: 'Can I use CodeXO to prepare for technical interviews?', a: 'Yes — filter the library by topic and difficulty levels common in technical interviews to build speed and confidence.' },
+  { q: 'Is CodeXO completely free?', a: 'Yes, CodeXO is free to use for all core features including practice problems, instant judging, and the global leaderboard.' },
+  { q: 'What programming languages are supported?', a: 'We currently support Java, JavaScript, Python, and C++ with full standard library access.' },
+  { q: 'How does the scoring system work?', a: 'Points are awarded based on problem difficulty and your submission\'s efficiency (runtime and memory usage).' },
+  { q: 'Can I use CodeXO for interview prep?', a: 'Absolutely. Our curated problem library includes patterns and topics frequently asked in top tech company interviews.' },
 ];
 
 export default function Landing() {
@@ -530,10 +531,10 @@ export default function Landing() {
             </button>
             <p>The coding and evaluation platform for developers who want proof, not promises.</p>
             <div className="lp-footer-socials">
-              <a href="#" aria-label="GitHub"><Icon.GitHub /></a>
-              <a href="#" aria-label="Twitter"><Icon.Twitter /></a>
-              <a href="#" aria-label="Discord"><Icon.Discord /></a>
-              <a href="#" aria-label="LinkedIn"><Icon.LinkedIn /></a>
+              <a href="#github" aria-label="GitHub"><Icon.GitHub /></a>
+              <a href="#twitter" aria-label="Twitter"><Icon.Twitter /></a>
+              <a href="#discord" aria-label="Discord"><Icon.Discord /></a>
+              <a href="#linkedin" aria-label="LinkedIn"><Icon.LinkedIn /></a>
             </div>
           </div>
 
@@ -548,24 +549,24 @@ export default function Landing() {
           <div className="lp-footer-col">
             <h5>Company</h5>
             <ul>
-              <li><a>About</a></li>
-              <li><a>Careers</a></li>
+              <li><a href="#about">About</a></li>
+              <li><a href="#careers">Careers</a></li>
             </ul>
           </div>
 
           <div className="lp-footer-col">
             <h5>Resources</h5>
             <ul>
-              <li><a>Docs</a></li>
-              <li><a>Community</a></li>
+              <li><a href="#docs">Docs</a></li>
+              <li><a href="#community">Community</a></li>
             </ul>
           </div>
 
           <div className="lp-footer-col">
             <h5>Legal</h5>
             <ul>
-              <li><a>Privacy</a></li>
-              <li><a>Terms</a></li>
+              <li><a href="#privacy">Privacy</a></li>
+              <li><a href="#terms">Terms</a></li>
             </ul>
           </div>
         </div>
@@ -577,7 +578,7 @@ export default function Landing() {
       </footer>
 
       {/* ---------------- FLOATING TREE FAQ BOT ---------------- */}
-      <FaqBot />
+      <ChatBot />
     </div>
   );
 }

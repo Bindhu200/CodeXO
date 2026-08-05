@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/chat")
-@CrossOrigin(origins = "*") 
+@CrossOrigin(origins = "*")
 public class ChatController {
 
     private final ChatService chatService;
@@ -30,7 +30,7 @@ public class ChatController {
             
             return ResponseEntity.ok(answer);
         } catch (Exception e) {
-            // Return the error as a chat message instead of an HTTP 404/500 crash!
+            // Return the error as a chat message instead of an HTTP 404/500 crash
             return ResponseEntity.ok("⚠️ System Diagnostic: " + e.getMessage());
         }
     }

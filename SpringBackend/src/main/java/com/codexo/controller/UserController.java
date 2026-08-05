@@ -5,7 +5,10 @@ import com.codexo.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
 import java.util.List;
 
 @RestController
@@ -43,5 +46,14 @@ public class UserController {
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // --- NEW ENDPOINT FOR PROFILE PICTURE UPLOAD ---
+    @PostMapping("/profile-pic")
+    public ResponseEntity<UserDto> uploadProfilePic(
+            @RequestParam("file") MultipartFile file,
+            Authentication authentication) {
+        // authentication.getName() securely grabs the email/username from the JWT token
+        return ResponseEntity.ok(userService.uploadProfilePic(authentication.getName(), file));
     }
 }

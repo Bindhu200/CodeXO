@@ -46,6 +46,18 @@ public class User {
     @Column(nullable = false)
     private boolean isActive = true;
 
+    // --- NEW FIELDS FOR PROFILES & HOST VERIFICATION ---
+    @Column(name = "profile_pic")
+    private String profilePic; 
+    
+    @Builder.Default
+    @Column(name = "host_verified", nullable = false, columnDefinition = "boolean default false")
+    private boolean isHostVerified = false;
+    
+    @Column(name = "organization_details", length = 1000)
+    private String organizationDetails;
+    // ---------------------------------------------------
+
     @Builder.Default
     @Column(nullable = false)
     private boolean deleted = false;

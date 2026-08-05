@@ -2,8 +2,8 @@ import axios from "axios";
 
 const API = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api",
-  timeout: 15000, 
-  withCredentials: true, 
+  timeout: 15000,
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
@@ -11,42 +11,50 @@ const API = axios.create({
 
 API.interceptors.request.use(
   (config) => {
+    let token = localStorage.getItem("token");
 
-    const userStr = localStorage.getItem("user");
-    
-    if (userStr) {
-      try {
-
-        const userObj = JSON.parse(userStr);
-       
-        const token = userObj.token || userObj.jwt || userObj.accessToken;
-        
-        if (token) {
-          config.headers.Authorization = `Bearer ${token}`;
+    // If there's no standalone token, check if it's hiding inside the user object
+    if (!token || token === "undefined" || token === "null") {
+      const userStr = localStorage.getItem("user");
+      if (userStr && userStr !== "undefined") {
+        try {
+          const userObj = JSON.parse(userStr);
+          token = userObj.token || userObj.jwt || userObj.accessToken || userObj.data?.token;
+        } catch (e) {
+          // ignore parsing errors
         }
-      } catch (e) {
-        config.headers.Authorization = `Bearer ${userStr}`;
       }
     }
+
+    // ONLY attach the header if we found an actual, real token string.
+    // If your backend uses HttpOnly cookies, leaving this blank allows the cookie to do the work!
+    if (token && token !== "undefined" && token !== "null") {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 API.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.code === 'ECONNABORTED') {
+    if (error.code === "ECONNABORTED") {
       console.error("Request timed out. The server took too long to respond.");
     }
-
+    
     if (error.response && error.response.status === 401) {
+      console.error("🚨 401 Unauthorized triggered by:", error.config.url);
+      
       localStorage.removeItem("user");
-      localStorage.removeItem("token"); 
+      localStorage.removeItem("token");
+      
+      // Add a slight delay before kicking the user out so we can actually read the console error!
       if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
+        setTimeout(() => {
+            window.location.href = "/login";
+        }, 1500); 
       }
     }
     return Promise.reject(error);
@@ -59,7 +67,16 @@ export const registerUser = (userData) => API.post("/auth/register", userData);
 export const googleLoginUser = (idToken) => API.post("/auth/google", { idToken });
 export const forgotPassword = (email) => API.post("/auth/forgot-password", { email });
 export const resetPassword = (payload) => API.post("/auth/reset-password", payload);
-export const logoutUser = () => API.post("/auth/logout"); 
+export const logoutUser = () => API.post("/auth/logout");
+
+// Profile & Verification Endpoints
+export const uploadProfilePic = (formData) =>
+  API.post("/users/profile-pic", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+
+export const updateProfile = (userId, userData) =>
+  API.put(`/users/${userId}`, userData);
 
 // Public Endpoints
 export const fetchLandingStats = async () => {
@@ -75,13 +92,30 @@ export const fetchPublicLeaderboard = async () => {
   return response.data;
 };
 
+// Admin Endpoints
+export const changeUserRole = (id, role) =>
+  API.put(`/admin/users/${id}/role?role=${role}`);
+export const fetchPendingHostRequests = () =>
+  API.get("/admin/host-requests");
+export const verifyHostAccount = (id, approve) =>
+  API.post(`/admin/users/${id}/verify-host?approve=${approve}`);
+
 // Certificate Endpoints
 export const fetchMyCertificates = () => API.get("/certificates/my");
-export const claimCertificate = (milestone) => API.post(`/certificates/claim/${milestone}`);
-export const fetchAllCertificatesAdmin = () => API.get("/certificates/admin/all");
-export const verifyCertificate = (hash) => API.get(`/certificates/public/verify/${hash}`);
+export const claimCertificate = (milestone) =>
+  API.post(`/certificates/claim/${milestone}`);
+export const fetchAllCertificatesAdmin = () =>
+  API.get("/certificates/admin/all");
+export const verifyCertificate = (hash) =>
+  API.get(`/certificates/public/verify/${hash}`);
 
 // Gemini Chat AI Endpoint
 export const askChatBot = (question) => API.post("/chat/ask", { question });
+
+// Course & MCQ Endpoints
+export const fetchActiveCourses = () => API.get("/courses");
+export const fetchCourseById = (id) => API.get(`/courses/${id}`);
+export const submitCourseQuiz = (courseId, userAnswersMap) => 
+  API.post(`/courses/${courseId}/submit`, userAnswersMap);
 
 export default API;

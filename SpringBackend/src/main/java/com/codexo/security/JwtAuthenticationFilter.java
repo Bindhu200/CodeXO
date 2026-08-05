@@ -47,7 +47,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (userOptional.isPresent()) {
                 User user = userOptional.get();
                 
-                if (!user.isDeleted() && tokenVersionFromJwt != null && tokenVersionFromJwt.equals(user.getTokenVersion())) {
+                // FIXED: Safely handle null token versions by defaulting to 0
+                Long dbVersion = user.getTokenVersion() != null ? user.getTokenVersion() : 0L;
+                Long jwtVersion = tokenVersionFromJwt != null ? tokenVersionFromJwt : 0L;
+
+                // FIXED: Now safely compares the versions even if they were originally null
+                if (!user.isDeleted() && jwtVersion.equals(dbVersion)) {
                     
                     UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
@@ -67,7 +72,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private String getJwtFromRequest(HttpServletRequest request) {
-
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {
                 if ("jwt".equals(cookie.getName())) {

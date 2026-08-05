@@ -9,9 +9,15 @@ import com.codexo.repository.UserRepository;
 import com.codexo.service.UserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -92,6 +98,7 @@ public class UserServiceImpl implements UserService {
             user.setPassword(userDto.getPassword()); 
         }
 
+        // Standard string updates
         user.setPhone(userDto.getPhone());
         user.setGender(userDto.getGender());
         user.setBirthDate(userDto.getBirthDate());
@@ -105,6 +112,11 @@ public class UserServiceImpl implements UserService {
         user.setDegree(userDto.getDegree());
         user.setGraduationYear(userDto.getGraduationYear());
         user.setSkills(userDto.getSkills());
+
+        // Update Org Details if provided (isHostVerified is intentionally excluded here for security)
+        if (userDto.getOrganizationDetails() != null) {
+            user.setOrganizationDetails(userDto.getOrganizationDetails());
+        }
 
         user.setUpdatedAt(LocalDateTime.now());
 
@@ -124,6 +136,32 @@ public class UserServiceImpl implements UserService {
         userRepository.delete(user);
     }
 
+    @Override
+    @Transactional
+    public UserDto uploadProfilePic(String identifier, MultipartFile file) {
+        User user = userRepository.findByUsername(identifier)
+                .orElseGet(() -> userRepository.findByEmail(identifier)
+                        .orElseThrow(() -> new ResourceNotFoundException("User not found: " + identifier)));
+
+        try {
+            String fileName = UUID.randomUUID().toString() + "_" + file.getOriginalFilename();
+            Path path = Paths.get("uploads");
+            if (!Files.exists(path)) {
+                Files.createDirectories(path);
+            }
+            
+            Files.copy(file.getInputStream(), path.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+            
+            // Assuming static hosting will serve this path via WebMvcConfigurer later
+            String fileUrl = "/uploads/" + fileName;
+            user.setProfilePic(fileUrl);
+            
+            return mapToDto(userRepository.save(user));
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to store profile picture", e);
+        }
+    }
+
     private UserDto mapToDto(User user) {
         UserDto dto = new UserDto();
         dto.setId(user.getId());
@@ -133,6 +171,10 @@ public class UserServiceImpl implements UserService {
         dto.setName(user.getFullName());
         dto.setRole(user.getRole());
         dto.setActive(user.isActive());
+        
+        dto.setProfilePic(user.getProfilePic());
+        dto.setHostVerified(user.isHostVerified());
+        dto.setOrganizationDetails(user.getOrganizationDetails());
         
         dto.setPhone(user.getPhone());
         dto.setGender(user.getGender());
@@ -162,6 +204,10 @@ public class UserServiceImpl implements UserService {
         user.setRole(dto.getRole());
         user.setActive(dto.isActive());
         user.setPassword(dto.getPassword());
+
+        user.setProfilePic(dto.getProfilePic());
+        user.setHostVerified(dto.isHostVerified());
+        user.setOrganizationDetails(dto.getOrganizationDetails());
 
         user.setPhone(dto.getPhone());
         user.setGender(dto.getGender());

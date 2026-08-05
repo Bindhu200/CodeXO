@@ -47,70 +47,63 @@ public class LeaderboardEntryServiceImpl implements LeaderboardEntryService {
     }
 
     @Override
-    @Transactional
+    @Transactional(readOnly = true)
     public List<LeaderboardEntryDto> getGlobalLeaderboard() {
-        // 1. Auto-initialize leaderboard entries for non-admin users only
+        List<LeaderboardEntry> existingEntries = leaderboardRepository.findAllByOrderByTotalScoreDescProblemsSolvedDesc();
+        Set<Long> usersWithEntries = existingEntries.stream()
+                .map(e -> e.getUser().getId())
+                .collect(Collectors.toSet());
+
         List<User> allUsers = userRepository.findAll();
-        for (User user : allUsers) {
-            if (isAdminUser(user)) {
-                continue;
+        List<LeaderboardEntryDto> result = new ArrayList<>();
+
+        for (LeaderboardEntry entry : existingEntries) {
+            if (!isAdminUser(entry.getUser())) {
+                result.add(mapToDto(entry));
             }
-
-            LeaderboardEntry entry = leaderboardRepository.findByUserId(user.getId())
-                    .orElseGet(() -> {
-                        LeaderboardEntry newEntry = new LeaderboardEntry();
-                        newEntry.setUser(user);
-                        newEntry.setProblemsSolved(0);
-                        newEntry.setEasySolved(0);
-                        newEntry.setMediumSolved(0);
-                        newEntry.setHardSolved(0);
-                        newEntry.setAcceptanceRate(0.0);
-                        newEntry.setTotalScore(0.0);
-                        newEntry.setCurrentRank(0);
-                        newEntry.setMostUsedLanguage("N/A");
-                        newEntry.setAvgExecutionTime(0.0);
-                        newEntry.setAvgMemoryUsed(0.0);
-                        return newEntry;
-                    });
-
-            calculateMetricsFromSubmissions(entry, user.getId());
-            leaderboardRepository.save(entry);
         }
 
-        recalculateAndSaveRanks();
+        for (User user : allUsers) {
+            if (!isAdminUser(user) && !usersWithEntries.contains(user.getId())) {
+                LeaderboardEntryDto dummy = new LeaderboardEntryDto();
+                dummy.setUserId(user.getId());
+                dummy.setUsername(user.getUsername());
+                dummy.setProblemsSolved(0);
+                dummy.setEasySolved(0);
+                dummy.setMediumSolved(0);
+                dummy.setHardSolved(0);
+                dummy.setAcceptanceRate(0.0);
+                dummy.setTotalScore(0.0);
+                dummy.setMostUsedLanguage("N/A");
+                dummy.setAvgExecutionTime(0.0);
+                dummy.setAvgMemoryUsed(0.0);
+                dummy.setUpdatedAt(LocalDateTime.now());
+                result.add(dummy);
+            }
+        }
 
-        // 2. Retrieve entries and filter out admins
-        List<LeaderboardEntry> nonAdminEntries = leaderboardRepository.findAllByOrderByTotalScoreDescProblemsSolvedDesc()
-                .stream()
-                .filter(entry -> !isAdminUser(entry.getUser()))
-                .collect(Collectors.toList());
-        
-        return IntStream.range(0, nonAdminEntries.size())
-                .mapToObj(i -> {
-                    LeaderboardEntry entry = nonAdminEntries.get(i);
-                    entry.setCurrentRank(i + 1); 
-                    return mapToDto(entry);
-                })
-                .collect(Collectors.toList());
+        result.sort((a, b) -> {
+            int scoreCompare = Double.compare(b.getTotalScore(), a.getTotalScore());
+            if (scoreCompare != 0) return scoreCompare;
+            return Integer.compare(b.getProblemsSolved(), a.getProblemsSolved());
+        });
+
+        for (int i = 0; i < result.size(); i++) {
+            result.get(i).setCurrentRank(i + 1);
+        }
+
+        return result;
     }
 
     @Override
     @Transactional(readOnly = true)
     public LeaderboardEntryDto getUserRank(Long userId) {
-        List<LeaderboardEntry> entries = leaderboardRepository.findAllByOrderByTotalScoreDescProblemsSolvedDesc()
-                .stream()
-                .filter(entry -> !isAdminUser(entry.getUser()))
-                .collect(Collectors.toList());
+        List<LeaderboardEntryDto> leaderboard = getGlobalLeaderboard();
         
-        int rank = IntStream.range(0, entries.size())
-                .filter(i -> entries.get(i).getUser().getId().equals(userId))
+        return leaderboard.stream()
+                .filter(dto -> dto.getUserId().equals(userId))
                 .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Leaderboard records not initialized for user id: " + userId));
-        
-        LeaderboardEntry targetEntry = entries.get(rank);
-        targetEntry.setCurrentRank(rank + 1);
-        
-        return mapToDto(targetEntry);
+                .orElseThrow(() -> new ResourceNotFoundException("Leaderboard records not found for user id: " + userId));
     }
 
     @Override
@@ -161,19 +154,15 @@ public class LeaderboardEntryServiceImpl implements LeaderboardEntryService {
 
         long totalSubmissions = userSubmissions.size();
 
-        // 1. Filter accepted/successful submissions
         List<Submission> acceptedSubmissions = userSubmissions.stream()
                 .filter(s -> s.getStatus() != null && 
                         (s.getStatus().name().equalsIgnoreCase("ACCEPTED") || s.getStatus().name().equalsIgnoreCase("SUCCESS")))
                 .collect(Collectors.toList());
 
-        // 2. Acceptance rate
         entry.setAcceptanceRate((double) acceptedSubmissions.size() / totalSubmissions * 100.0);
 
-        // 3. Calculate distinct solved problems and group by difficulty
-        Map<Long, String> solvedProblemsMap = new HashMap<>(); // problemId -> difficulty String
+        Map<Long, String> solvedProblemsMap = new HashMap<>(); 
         for (Submission s : acceptedSubmissions) {
-            // Standard problem check prevents Custom Contest Problems from altering Global DB Stats
             if (s.getProblem() != null) {
                 Long pId = s.getProblem().getId();
                 String diff = s.getProblem().getDifficulty() != null ? s.getProblem().getDifficulty().name().toUpperCase() : "EASY";
@@ -191,13 +180,11 @@ public class LeaderboardEntryServiceImpl implements LeaderboardEntryService {
         entry.setEasySolved(easy);
         entry.setMediumSolved(medium);
         entry.setHardSolved(hard);
-        entry.setProblemsSolved(solvedProblemsMap.size()); // Distinct problems count
+        entry.setProblemsSolved(solvedProblemsMap.size()); 
 
-        // 4. Calculate total score based on difficulty weights (Easy=100, Medium=200, Hard=300)
         double calculatedScore = (easy * 100.0) + (medium * 200.0) + (hard * 300.0);
         entry.setTotalScore(calculatedScore);
-
-        // 5. Avg execution time & memory
+        
         OptionalDouble avgTime = acceptedSubmissions.stream()
                 .filter(s -> s.getExecutionTime() != null)
                 .mapToDouble(Submission::getExecutionTime)
@@ -211,7 +198,6 @@ public class LeaderboardEntryServiceImpl implements LeaderboardEntryService {
         entry.setAvgExecutionTime(avgTime.orElse(0.0));
         entry.setAvgMemoryUsed(avgMem.orElse(0.0));
 
-        // 6. Most used language
         Map<String, Long> langCounts = userSubmissions.stream()
                 .filter(s -> s.getLanguage() != null)
                 .collect(Collectors.groupingBy(s -> s.getLanguage().name(), Collectors.counting()));

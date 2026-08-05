@@ -1,6 +1,7 @@
 package com.codexo.config;
 
 import com.codexo.security.JwtAuthenticationFilter;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -49,6 +50,14 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            
+            // Return 401 Unauthorized instead of default 403 when authentication fails/missing
+            .exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint((request, response, authException) -> {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized - Please log in");
+                })
+            )
+            
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**", "/api/public/**", "/api/certificates/public/**").permitAll()
                 
@@ -56,12 +65,20 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
                 
                 // User & Shared Rules
-                .requestMatchers("/api/dashboard/stats/**", "/api/problems/**", "/api/submissions/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "USER", "ADMIN")
-                .requestMatchers("/api/certificates/my", "/api/certificates/claim/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "USER", "ADMIN")
-                .requestMatchers("/api/support/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "USER", "ADMIN")
-                .requestMatchers("/api/contests/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "USER", "ADMIN")
-                .requestMatchers("/api/users/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "USER", "ADMIN")
-                .requestMatchers("/api/execute/**", "/api/chat/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "USER", "ADMIN")
+                .requestMatchers(
+                    "/api/dashboard/stats/**", 
+                    "/api/problems/**", 
+                    "/api/submissions/**",
+                    "/api/certificates/my", 
+                    "/api/certificates/claim/**",
+                    "/api/support/**",
+                    "/api/contests/**",
+                    "/api/users/**",
+                    "/api/execute/**", 
+                    "/api/chat/**",
+                    "/api/courses/**",
+                    "/api/leaderboard/**"
+                ).hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "USER", "ADMIN")
                 
                 .anyRequest().authenticated()
             );

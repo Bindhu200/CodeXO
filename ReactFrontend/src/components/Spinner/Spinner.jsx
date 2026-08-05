@@ -1,11 +1,28 @@
-import React from "react";
-import "./LoadingSpinner.css";
+import React, { useEffect } from "react";
+import "./Spinner.css";
 
-export default function LoadingSpinner() {
+export default function LoadingSpinner({ 
+    message = "Loading CodeXO Workspace...", 
+    fullScreen = true 
+}) {
+
+    useEffect(() => {
+        if (fullScreen) {
+            document.body.style.overflow = "hidden";
+            return () => {
+                document.body.style.overflow = "auto";
+            };
+        }
+    }, [fullScreen]);
+
     return (
-        <div className="codexo-global-loader">
+        <div 
+            className={`codexo-loader-container ${fullScreen ? "fixed-overlay" : "relative-box"}`}
+            role="alert" 
+            aria-busy="true"
+        >
             <div className="codexo-spinner-ring"></div>
-            <p>Loading CodeXO Workspace...</p>
+            <p className="codexo-loader-text">{message}</p>
         </div>
     );
 }

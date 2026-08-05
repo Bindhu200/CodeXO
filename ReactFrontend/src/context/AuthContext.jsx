@@ -1,35 +1,41 @@
 import { createContext, useContext, useState, useEffect } from "react";
-import { logoutUser } from "../services/api"; 
+import { logoutUser } from "../services/api";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true); 
 
-  const [user, setUser] = useState(() => {
-    try {
-      const storedUser = localStorage.getItem("user");
-      return storedUser ? JSON.parse(storedUser) : null;
-    } catch (e) {
-      console.error("Failed to parse local stored user:", e);
-      return null;
-    }
-  });
 
   useEffect(() => {
-    if (user) {
-      localStorage.setItem("user", JSON.stringify(user));
-    } else {
-      localStorage.removeItem("user");
-    }
-  }, [user]);
+    const initializeAuth = () => {
+      try {
+        const storedUser = localStorage.getItem("user");
+        if (storedUser) {
+          setUser(JSON.parse(storedUser));
+        }
+      } catch (e) {
+        console.error("Failed to parse local stored user:", e);
+        localStorage.removeItem("user"); // Clear corrupted data
+      } finally {
+        // Initialization finished (either user found or null)
+        setLoading(false);
+      }
+    };
+
+    initializeAuth();
+  }, []);
 
   const login = (userData) => {
     setUser(userData);
+    localStorage.setItem("user", JSON.stringify(userData));
   };
 
   const logout = async () => {
     try {
-      await logoutUser(); // FIX: Call the backend to destroy the HttpOnly cookie
+      // Call backend to destroy HttpOnly cookie (if applicable)
+      await logoutUser();
     } catch (error) {
       console.error("Failed to logout on server", error);
     } finally {
@@ -38,8 +44,16 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const value = {
+    user,
+    login,
+    logout,
+    isAuthenticated: !!user,
+    loading 
+  };
+
   return (
-    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

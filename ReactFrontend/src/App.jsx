@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import "./components/Spinner/Spinner.css";
+import LoadingSpinner from "./components/Spinner/Spinner";
 
 const Landing = lazy(() => import("./pages/Landing/Landing"));
 const Login = lazy(() => import("./pages/Login/Login"));
@@ -12,17 +12,10 @@ const ProblemWorkspace = lazy(() => import("./pages/ProblemWorkspace/ProblemWork
 const ContestWorkspace = lazy(() => import("./pages/ContestWorkspace/ContestWorkspace"));
 const ContestLobby = lazy(() => import("./pages/ContestLobby/ContestLobby"));
 
-function LoadingSpinner() {
-  return (
-    <div className="codexo-global-loader">
-      <div className="codexo-spinner-ring"></div>
-      <p>Loading CodeXO Workspace...</p>
-    </div>
-  );
-}
-
 function ProtectedRoute({ children, adminOnly = false }) {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, loading } = useAuth();
+
+  if (loading) return <LoadingSpinner message="Verifying session..." />;
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
@@ -36,7 +29,9 @@ function ProtectedRoute({ children, adminOnly = false }) {
 }
 
 function RootRoute() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, loading } = useAuth();
+
+  if (loading) return <LoadingSpinner />;
 
   if (!isAuthenticated) {
     return <Landing />;
@@ -54,66 +49,13 @@ function AppRoutes() {
     <Suspense fallback={<LoadingSpinner />}>
       <Routes>
         <Route path="/" element={<RootRoute />} />
-        <Route path="/landing" element={<Landing />} />
-
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Practice Workspace */}
-        <Route
-          path="/problem/:id"
-          element={
-            <ProtectedRoute>
-              <ProblemWorkspace />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/workspace/:id"
-          element={
-            <ProtectedRoute>
-              <ProblemWorkspace />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Contest Routes */}
-        <Route
-          path="/contest/:id/lobby"
-          element={
-            <ProtectedRoute>
-              <ContestLobby />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/contest/:id/workspace"
-          element={
-            <ProtectedRoute>
-              <ContestWorkspace />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Admin Control Panel */}
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute adminOnly={true}>
-              <AdminDashboard />
-            </ProtectedRoute>
-          }
-        />
-
+        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+        <Route path="/problem/:id" element={<ProtectedRoute><ProblemWorkspace /></ProtectedRoute>} />
+        <Route path="/contest/:id/lobby" element={<ProtectedRoute><ContestLobby /></ProtectedRoute>} />
+        <Route path="/contest/:id/workspace" element={<ProtectedRoute><ContestWorkspace /></ProtectedRoute>} />
+        <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminDashboard /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>

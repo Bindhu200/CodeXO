@@ -59,7 +59,14 @@ function Login() {
         setIsSubmitting(true);
         try {
             const response = await loginUser(formData);
+            
             if (response.data && response.data.user) {
+                // IMPORTANT FIX: Extract and save the JWT token so the dashboard can use it
+                const token = response.data.token || response.data.accessToken || response.data.jwt || response.data.user.token;
+                if (token) {
+                    localStorage.setItem("token", token);
+                }
+
                 login(response.data.user);
                 triggerToast(response.data.message || "Welcome back!", "success");
 
@@ -86,9 +93,17 @@ function Login() {
     const handleGoogleSuccess = async (credentialResponse) => {
         try {
             const res = await googleLoginUser(credentialResponse.credential);
+            
             if (res.data && res.data.user) {
+                // IMPORTANT FIX: Extract and save the JWT token for Google login as well
+                const token = res.data.token || res.data.accessToken || res.data.jwt || res.data.user.token;
+                if (token) {
+                    localStorage.setItem("token", token);
+                }
+
                 login(res.data.user);
                 triggerToast("Google sign-in successful!", "success");
+                
                 const role = res.data.user?.role;
                 setTimeout(() => {
                     if (role === "ADMIN" || role === "ROLE_ADMIN") {

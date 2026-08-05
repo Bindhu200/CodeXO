@@ -31,6 +31,12 @@ public class UserDto {
     private Role role;
     private boolean active;
 
+    // --- NEW FIELDS ---
+    private String profilePic;
+    private boolean isHostVerified;
+    private String organizationDetails;
+    // ------------------
+
     private String phone;
     private String gender;
     private LocalDate birthDate;

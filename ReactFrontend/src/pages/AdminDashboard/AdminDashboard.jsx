@@ -12,7 +12,7 @@ import {
     RefreshCw, HardDrive, BookOpen, Globe, Plus, Lock, Building2,
     Flame, ChevronLeft, ChevronRight, CheckSquare, Square, FolderPlus, Eye, Play,
     FileText, Printer, GraduationCap, Github, Linkedin, Mail, Send, ClipboardList,
-    IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge, ShieldCheck, ShieldBan, Book
+    IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge, ShieldCheck, ShieldBan, Book, ChevronDown
 } from "lucide-react";
 
 function useCountUp(target, duration = 700) {
@@ -71,6 +71,19 @@ function downloadCSV(filename, headers, rows) {
     URL.revokeObjectURL(url);
 }
 
+// Icon helper component for SVG PieChart mapping.
+const PieChartIcon = ({ size, className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
+);
+
+// Helper to reliably extract arrays from varied API wrappers
+const extractArray = (data) => {
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.content)) return data.content;
+    if (data && Array.isArray(data.data)) return data.data;
+    return [];
+};
+
 function AdminDashboard() {
     const { logout, user } = useAuth();
     const navigate = useNavigate();
@@ -83,8 +96,8 @@ function AdminDashboard() {
     const [leaderboardLangFilter, setLeaderboardLangFilter] = useState("ALL");
     
     const [activeTab, setActiveTab] = useState("metrics");
-    const [userRoleFilter, setUserRoleFilter] = useState("ALL"); // ALL, ADMIN, VERIFIED_HOST
-    const [certSubTab, setCertSubTab] = useState("ALL"); // ALL, COURSES, CREATE_COURSE
+    const [userRoleFilter, setUserRoleFilter] = useState("ALL"); 
+    const [certSubTab, setCertSubTab] = useState("ALL"); 
 
     const [editingId, setEditingId] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -95,20 +108,10 @@ function AdminDashboard() {
     const [certSortKey, setCertSortKey] = useState("issuedAt");
     const [certSortDir, setCertSortDir] = useState("desc");
     const [selectedCertModal, setSelectedCertModal] = useState(null);
-
-    // Course Creation State
+    
     const [courseForm, setCourseForm] = useState({
-        title: "",
-        description: "",
-        skill: "JAVA",
-        isActive: true,
-        questions: [
-            {
-                questionText: "",
-                options: ["", "", "", ""],
-                correctOptionIndex: 0
-            }
-        ]
+        title: "", description: "", skill: "JAVA", isActive: true,
+        questions: [{ questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
     });
     const [creatingCourse, setCreatingCourse] = useState(false);
 
@@ -150,8 +153,7 @@ function AdminDashboard() {
         starterCodePython: `def main():\n    pass\n\nif __name__ == "__main__":\n    main()`,
         starterCodeJavaScript: `function main() {\n    \n}\n\nmain();`,
         constraints: "", inputFormat: "", outputFormat: "", sampleInput: "", sampleOutput: "",
-        timeLimit: 2.0, memoryLimit: 256.0,
-        editorial: "", hint: ""
+        timeLimit: 2.0, memoryLimit: 256.0, editorial: "", hint: ""
     });
 
     const [targetProblemId, setTargetProblemId] = useState("");
@@ -162,7 +164,6 @@ function AdminDashboard() {
 
     const [statusMsg, setStatusMsg] = useState({ type: "", text: "" });
 
-    // --- Assessments (Contests) State ---
     const [contests, setContests] = useState([]);
     const [contestSearch, setContestSearch] = useState("");
     const [contestFilter, setContestFilter] = useState("ALL");
@@ -192,12 +193,10 @@ function AdminDashboard() {
     const [newCustomProblem, setNewCustomProblem] = useState(DEFAULT_CUSTOM_PROBLEM);
     const [activeCustomCodeTab, setActiveCustomCodeTab] = useState("starterCodeJava");
 
-    // Support Helpdesk Feature State
     const [tickets, setTickets] = useState([]);
     const [ticketSearch, setTicketSearch] = useState("");
     const [ticketFilter, setTicketFilter] = useState("ALL");
     
-    // Support Ticket Specific States
     const [selectedTicket, setSelectedTicket] = useState(null);
     const [adminReplyText, setAdminReplyText] = useState("");
     const [editTicketStatus, setEditTicketStatus] = useState("OPEN");
@@ -274,9 +273,8 @@ function AdminDashboard() {
         try {
             if (activeTab === "metrics") {
                 const leadRes = await API.get(`/leaderboard?sortBy=${leaderboardSort}`);
-                setLeaderboard(Array.isArray(leadRes.data) ? leadRes.data : []);
+                setLeaderboard(extractArray(leadRes.data));
                 
-                // Fetch datasets to power the dynamic frontend metrics engine
                 const [usersRes, problemsRes, contestsRes, certsRes, supportRes] = await Promise.all([
                     API.get("/admin/users").catch(() => ({ data: [] })),
                     API.get("/admin/problems").catch(() => ({ data: [] })),
@@ -285,22 +283,22 @@ function AdminDashboard() {
                     API.get("/support/admin/all").catch(() => ({ data: [] }))
                 ]);
                 
-                setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
-                setProblems(Array.isArray(problemsRes.data) ? problemsRes.data : []);
-                setContests(Array.isArray(contestsRes.data) ? contestsRes.data : []);
-                setCertificates(Array.isArray(certsRes.data) ? certsRes.data : []);
-                setTickets(Array.isArray(supportRes.data) ? supportRes.data : []);
+                setUsers(extractArray(usersRes.data));
+                setProblems(extractArray(problemsRes.data));
+                setContests(extractArray(contestsRes.data));
+                setCertificates(extractArray(certsRes.data));
+                setTickets(extractArray(supportRes.data));
             } else if (activeTab === "manage" || activeTab === "testcases" || activeTab === "contests" || activeTab === "create") {
                 let fetchedProblems = [];
                 try {
                     const adminProbRes = await API.get("/admin/problems");
-                    fetchedProblems = Array.isArray(adminProbRes.data) ? adminProbRes.data : [];
+                    fetchedProblems = extractArray(adminProbRes.data);
                 } catch (e) {
                     try {
                         const uid = getActiveUserId();
                         if (uid) {
                             const probRes = await API.get(`/problems/dashboard?userId=${uid}`);
-                            fetchedProblems = Array.isArray(probRes.data) ? probRes.data : [];
+                            fetchedProblems = extractArray(probRes.data);
                         }
                     } catch (err) {
                         console.error("All problem endpoints failed", err);
@@ -313,24 +311,24 @@ function AdminDashboard() {
                 }
             } else if (activeTab === "users") {
                 const userRes = await API.get("/admin/users");
-                setUsers(Array.isArray(userRes.data) ? userRes.data : []);
+                setUsers(extractArray(userRes.data));
             } else if (activeTab === "host-requests") {
                 try {
                     const reqRes = await API.get("/admin/host-requests");
-                    setHostRequests(Array.isArray(reqRes.data) ? reqRes.data : []);
+                    setHostRequests(extractArray(reqRes.data));
                 } catch (err) {
                     console.warn("Could not fetch host requests", err);
                     setHostRequests([]);
                 }
             } else if (activeTab === "certificates") {
                 const certRes = await API.get("/certificates/admin/all");
-                setCertificates(Array.isArray(certRes.data) ? certRes.data : []);
+                setCertificates(extractArray(certRes.data));
                 const courseRes = await API.get("/api/courses").catch(() => ({ data: [] }));
-                setCourses(Array.isArray(courseRes.data) ? courseRes.data : []);
+                setCourses(extractArray(courseRes.data));
             } else if (activeTab === "support") {
                 try {
                     const tktRes = await API.get("/support/admin/all");
-                    setTickets(Array.isArray(tktRes.data) ? tktRes.data : []);
+                    setTickets(extractArray(tktRes.data));
                 } catch (err) {
                     setTickets([]);
                     setStatusMsg({ type: "error", text: "Failed to fetch support tickets. Ensure backend routes are accessible." });
@@ -346,13 +344,12 @@ function AdminDashboard() {
     const fetchAdminContests = async () => {
         try {
             const res = await API.get("/contests");
-            setContests(Array.isArray(res.data) ? res.data : []);
+            setContests(extractArray(res.data));
         } catch (err) {
             setContests([]);
         }
     };
 
-    // --- Dynamic Aggregated Metrics ---
     const aggregatedMetrics = useMemo(() => {
         const totalProblems = problems.length;
         const totalUsers = users.length;
@@ -373,7 +370,6 @@ function AdminDashboard() {
         const upcomingContests = contests.filter(c => new Date(c.startTime) > new Date()).length;
         const endedContests = contests.filter(c => new Date(c.endTime) < new Date()).length;
 
-        // Platform language distribution from leaderboard
         const langCounts = leaderboard.reduce((acc, row) => {
             const lang = (row.mostUsedLanguage || "OTHER").toUpperCase();
             acc[lang] = (acc[lang] || 0) + 1;
@@ -381,18 +377,10 @@ function AdminDashboard() {
         }, {});
 
         return {
-            totalProblems,
-            totalUsers,
-            totalAssessments,
-            totalTickets,
-            easyCount,
-            mediumCount,
-            hardCount,
-            openTickets,
-            resolvedTickets,
-            liveContests,
-            upcomingContests,
-            endedContests,
+            totalProblems, totalUsers, totalAssessments, totalTickets,
+            easyCount, mediumCount, hardCount,
+            openTickets, resolvedTickets,
+            liveContests, upcomingContests, endedContests,
             langCounts
         };
     }, [problems, users, contests, tickets, leaderboard]);
@@ -407,9 +395,7 @@ function AdminDashboard() {
         return Object.entries(aggregatedMetrics.langCounts)
             .sort((a, b) => b[1] - a[1])
             .map(([lang, count]) => ({
-                lang,
-                count,
-                pct: Math.round((count / totalRows) * 100)
+                lang, count, pct: Math.round((count / totalRows) * 100)
             }));
     }, [aggregatedMetrics.langCounts]);
 
@@ -422,7 +408,7 @@ function AdminDashboard() {
 
             try {
                 const lbRes = await API.get(`/contests/${contest.id}/leaderboard`);
-                setContestLeaderboard(Array.isArray(lbRes.data) ? lbRes.data : []);
+                setContestLeaderboard(extractArray(lbRes.data));
             } catch {
                 setContestLeaderboard([]);
             }
@@ -454,39 +440,25 @@ function AdminDashboard() {
             setStatusMsg({ type: "error", text: "Please provide a title and description." });
             return;
         }
-
-        const createdObj = {
-            ...newCustomProblem,
-            id: `CUSTOM-${Date.now()}`
-        };
-
-        setContestForm(prev => ({
-            ...prev,
-            customProblems: [...prev.customProblems, createdObj]
-        }));
-
+        const createdObj = { ...newCustomProblem, id: `CUSTOM-${Date.now()}` };
+        setContestForm(prev => ({ ...prev, customProblems: [...prev.customProblems, createdObj] }));
         setNewCustomProblem(DEFAULT_CUSTOM_PROBLEM);
         setActiveCustomCodeTab("starterCodeJava");
     };
 
     const handleRemoveCustomProblem = (index) => {
-        setContestForm(prev => ({
-            ...prev,
-            customProblems: prev.customProblems.filter((_, i) => i !== index)
-        }));
+        setContestForm(prev => ({ ...prev, customProblems: prev.customProblems.filter((_, i) => i !== index) }));
     };
 
     const handleAddTestCaseToCustomProb = () => {
         setNewCustomProblem(prev => ({
-            ...prev,
-            testCases: [...prev.testCases, { input: "", expectedOutput: "", hidden: false }]
+            ...prev, testCases: [...prev.testCases, { input: "", expectedOutput: "", hidden: false }]
         }));
     };
 
     const handleRemoveTestCaseFromCustomProb = (index) => {
         setNewCustomProblem(prev => ({
-            ...prev,
-            testCases: prev.testCases.filter((_, i) => i !== index)
+            ...prev, testCases: prev.testCases.filter((_, i) => i !== index)
         }));
     };
 
@@ -503,8 +475,7 @@ function AdminDashboard() {
     const handleTestCaseChange = (e) => {
         const { name, value, type, checked } = e.target;
         setTestCaseData(prev => ({
-            ...prev,
-            [name]: type === "checkbox" ? checked : value
+            ...prev, [name]: type === "checkbox" ? checked : value
         }));
     };
 
@@ -544,8 +515,7 @@ function AdminDashboard() {
             starterCodePython: `def main():\n    pass\n\nif __name__ == "__main__":\n    main()`,
             starterCodeJavaScript: `function main() {\n    \n}\n\nmain();`,
             constraints: "", inputFormat: "", outputFormat: "", sampleInput: "", sampleOutput: "",
-            timeLimit: 2.0, memoryLimit: 256.0,
-            editorial: "", hint: ""
+            timeLimit: 2.0, memoryLimit: 256.0, editorial: "", hint: ""
         });
         setEditingId(null);
         setActiveCodeTab("starterCodeJava");
@@ -556,21 +526,12 @@ function AdminDashboard() {
         setStatusMsg({ type: "", text: "" });
         try {
             const userPayload = {
-                name: selectedUser.name,
-                fullName: selectedUser.name,
-                username: selectedUser.username,
-                email: selectedUser.email,
-                phone: selectedUser.phone,
-                gender: selectedUser.gender,
-                birthDate: selectedUser.birthDate || null,
-                bio: selectedUser.bio,
-                githubUrl: selectedUser.githubUrl,
-                linkedinUrl: selectedUser.linkedinUrl,
-                portfolioUrl: selectedUser.portfolioUrl,
-                preferredLanguage: selectedUser.preferredLanguage,
-                location: selectedUser.location,
-                institution: selectedUser.institution,
-                degree: selectedUser.degree,
+                name: selectedUser.name, fullName: selectedUser.name, username: selectedUser.username,
+                email: selectedUser.email, phone: selectedUser.phone, gender: selectedUser.gender,
+                birthDate: selectedUser.birthDate || null, bio: selectedUser.bio,
+                githubUrl: selectedUser.githubUrl, linkedinUrl: selectedUser.linkedinUrl, portfolioUrl: selectedUser.portfolioUrl,
+                preferredLanguage: selectedUser.preferredLanguage, location: selectedUser.location,
+                institution: selectedUser.institution, degree: selectedUser.degree,
                 graduationYear: selectedUser.graduationYear ? parseInt(selectedUser.graduationYear, 10) : null,
                 skills: selectedUser.skills
             };
@@ -606,22 +567,16 @@ function AdminDashboard() {
         }
     };
 
-    // --- Course Creator Studio Handlers ---
     const handleAddCourseQuestion = () => {
         setCourseForm(prev => ({
-            ...prev,
-            questions: [
-                ...prev.questions,
-                { questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }
-            ]
+            ...prev, questions: [...prev.questions, { questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
         }));
     };
 
     const handleRemoveCourseQuestion = (qIndex) => {
         if (courseForm.questions.length <= 1) return;
         setCourseForm(prev => ({
-            ...prev,
-            questions: prev.questions.filter((_, i) => i !== qIndex)
+            ...prev, questions: prev.questions.filter((_, i) => i !== qIndex)
         }));
     };
 
@@ -648,18 +603,15 @@ function AdminDashboard() {
         setCreatingCourse(true);
         setStatusMsg({ type: "", text: "" });
 
-        // Validate options
         for (let i = 0; i < courseForm.questions.length; i++) {
             const q = courseForm.questions[i];
             if (!q.questionText.trim()) {
                 setStatusMsg({ type: "error", text: `Question #${i + 1} text is required.` });
-                setCreatingCourse(false);
-                return;
+                setCreatingCourse(false); return;
             }
             if (q.options.some(opt => !opt.trim())) {
                 setStatusMsg({ type: "error", text: `All 4 options for Question #${i + 1} must be filled out.` });
-                setCreatingCourse(false);
-                return;
+                setCreatingCourse(false); return;
             }
         }
 
@@ -667,10 +619,7 @@ function AdminDashboard() {
             await API.post("/api/courses", courseForm);
             setStatusMsg({ type: "success", text: "Certification Course successfully created and published!" });
             setCourseForm({
-                title: "",
-                description: "",
-                skill: "JAVA",
-                isActive: true,
+                title: "", description: "", skill: "JAVA", isActive: true,
                 questions: [{ questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
             });
             setCertSubTab("COURSES");
@@ -692,11 +641,8 @@ function AdminDashboard() {
 
         const parsedProblemId = parseInt(targetProblemId, 10);
         const payload = {
-            input: testCaseData.input,
-            expectedOutput: testCaseData.expectedOutput,
-            hidden: testCaseData.hidden,
-            timeLimit: parseInt(testCaseData.timeLimit, 10) || 2000,
-            problemId: parsedProblemId
+            input: testCaseData.input, expectedOutput: testCaseData.expectedOutput, hidden: testCaseData.hidden,
+            timeLimit: parseInt(testCaseData.timeLimit, 10) || 2000, problemId: parsedProblemId
         };
 
         try {
@@ -718,16 +664,13 @@ function AdminDashboard() {
         const candidate = emailDraft.trim().toLowerCase();
         if (!candidate) return;
         if (!EMAIL_REGEX.test(candidate)) {
-            setEmailDraftError("Please enter a valid email address.");
-            return;
+            setEmailDraftError("Please enter a valid email address."); return;
         }
         if (contestForm.invitedEmailsList.includes(candidate)) {
-            setEmailDraftError("This email has already been added.");
-            return;
+            setEmailDraftError("This email has already been added."); return;
         }
         setContestForm(prev => ({ ...prev, invitedEmailsList: [...prev.invitedEmailsList, candidate] }));
-        setEmailDraft("");
-        setEmailDraftError("");
+        setEmailDraft(""); setEmailDraftError("");
     };
 
     const handleRemoveInviteEmail = (email) => {
@@ -737,26 +680,21 @@ function AdminDashboard() {
     const handleWizardNextStep = () => {
         if (wizardStep === 1) {
             if (!contestForm.title.trim() || !contestForm.description.trim()) {
-                setStatusMsg({ type: "error", text: "Please provide a valid title and description." });
-                return;
+                setStatusMsg({ type: "error", text: "Please provide a valid title and description." }); return;
             }
         } else if (wizardStep === 2) {
             if (!contestForm.startTime || !contestForm.endTime) {
-                setStatusMsg({ type: "error", text: "Please select start and end times." });
-                return;
+                setStatusMsg({ type: "error", text: "Please select start and end times." }); return;
             }
             if (new Date(contestForm.endTime) <= new Date(contestForm.startTime)) {
-                setStatusMsg({ type: "error", text: "End time must be set after start time." });
-                return;
+                setStatusMsg({ type: "error", text: "End time must be set after start time." }); return;
             }
             if (!contestForm.durationMinutes || contestForm.durationMinutes < 5) {
-                setStatusMsg({ type: "error", text: "Please set a valid test duration (minimum 5 minutes)." });
-                return;
+                setStatusMsg({ type: "error", text: "Please set a valid test duration (minimum 5 minutes)." }); return;
             }
         } else if (wizardStep === 3) {
             if (contestForm.selectedProblemIds.length === 0 && contestForm.customProblems.length === 0) {
-                setStatusMsg({ type: "error", text: "Please select at least one problem." });
-                return;
+                setStatusMsg({ type: "error", text: "Please select at least one problem." }); return;
             }
         }
         setStatusMsg({ type: "", text: "" });
@@ -770,9 +708,7 @@ function AdminDashboard() {
 
         const uid = getActiveUserId();
         const payload = {
-            ...contestForm,
-            hostUserId: uid,
-            durationMinutes: Number(contestForm.durationMinutes) || 60,
+            ...contestForm, hostUserId: uid, durationMinutes: Number(contestForm.durationMinutes) || 60,
             invitedEmailsList: contestForm.invitedEmailsList
         };
 
@@ -785,8 +721,7 @@ function AdminDashboard() {
                 setStatusMsg({ type: "success", text: "New assessment created and published." });
             }
             setShowCreateContestModal(false);
-            setEditingContestId(null);
-            setWizardStep(1);
+            setEditingContestId(null); setWizardStep(1);
             fetchAdminContests();
         } catch (err) {
             setStatusMsg({ type: "error", text: err.response?.data?.message || "Failed to save assessment." });
@@ -800,31 +735,22 @@ function AdminDashboard() {
         let fullContestData = contest;
         try {
             const res = await API.get(`/contests/${contest.id}`);
-            if (res.data) {
-                fullContestData = res.data;
-            }
+            if (res.data) fullContestData = res.data;
         } catch (err) {
             console.warn("Could not fetch extended assessment details", err);
         }
 
         setContestForm({
-            title: fullContestData.title || "",
-            description: fullContestData.description || "",
+            title: fullContestData.title || "", description: fullContestData.description || "",
             startTime: fullContestData.startTime ? fullContestData.startTime.substring(0, 16) : "",
             endTime: fullContestData.endTime ? fullContestData.endTime.substring(0, 16) : "",
-            durationMinutes: fullContestData.durationMinutes || 60,
-            isPrivate: !!fullContestData.isPrivate,
+            durationMinutes: fullContestData.durationMinutes || 60, isPrivate: !!fullContestData.isPrivate,
             allowedLanguages: fullContestData.allowedLanguages?.length ? fullContestData.allowedLanguages : ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
             selectedProblemIds: fullContestData.problemIds || fullContestData.selectedProblemIds || [],
-            customProblems: fullContestData.customProblems || [],
-            invitedEmailsList: fullContestData.invitedEmails || []
+            customProblems: fullContestData.customProblems || [], invitedEmailsList: fullContestData.invitedEmails || []
         });
-        setEmailDraft("");
-        setEmailDraftError("");
-        setWizardStep(1);
-        setProblemMode("LIBRARY");
-        setStatusMsg({ type: "", text: "" });
-        setShowCreateContestModal(true);
+        setEmailDraft(""); setEmailDraftError(""); setWizardStep(1); setProblemMode("LIBRARY");
+        setStatusMsg({ type: "", text: "" }); setShowCreateContestModal(true);
     };
 
     const confirmDeleteContest = async () => {
@@ -832,15 +758,12 @@ function AdminDashboard() {
         try {
             await API.delete(`/contests/${contestToDelete}`);
             setStatusMsg({ type: "success", text: `Assessment #${contestToDelete} deleted.` });
-            if (inspectedContest?.id === contestToDelete) {
-                setInspectedContest(null);
-            }
+            if (inspectedContest?.id === contestToDelete) setInspectedContest(null);
             fetchAdminContests();
         } catch (err) {
             setStatusMsg({ type: "error", text: "Failed to delete assessment." });
         } finally {
-            setIsDeleteContestModalOpen(false);
-            setContestToDelete(null);
+            setIsDeleteContestModalOpen(false); setContestToDelete(null);
         }
     };
 
@@ -848,59 +771,34 @@ function AdminDashboard() {
         const probId = problem.id || problem.problemId || problem.problem_id;
         setEditingId(probId);
         setFormData({
-            title: problem.title || "", 
-            description: problem.description || "", 
-            difficulty: problem.difficulty || "EASY", 
-            topic: problem.topic || "Algorithms",
+            title: problem.title || "", description: problem.description || "", difficulty: problem.difficulty || "EASY", topic: problem.topic || "Algorithms",
             acceptanceRate: problem.acceptanceRate || 0.0,
             starterCodeJava: problem.starterCodeJava || problem.starterCodeJAVA || "",
             starterCodeCpp: problem.starterCodeCpp || problem.starterCodeCPP || "",
             starterCodePython: problem.starterCodePython || problem.starterCodePYTHON || "",
             starterCodeJavaScript: problem.starterCodeJavaScript || problem.starterCodeJAVASCRIPT || "",
-            constraints: problem.constraints || "",
-            inputFormat: problem.inputFormat || "", 
-            outputFormat: problem.outputFormat || "",
-            sampleInput: problem.sampleInput || "", 
-            sampleOutput: problem.sampleOutput || "",
-            timeLimit: problem.timeLimit || 2.0, 
-            memoryLimit: problem.memoryLimit || 256.0,
-            editorial: problem.editorial || "", 
-            hint: problem.hint || ""
+            constraints: problem.constraints || "", inputFormat: problem.inputFormat || "", outputFormat: problem.outputFormat || "",
+            sampleInput: problem.sampleInput || "", sampleOutput: problem.sampleOutput || "",
+            timeLimit: problem.timeLimit || 2.0, memoryLimit: problem.memoryLimit || 256.0,
+            editorial: problem.editorial || "", hint: problem.hint || ""
         });
-        setActiveCodeTab("starterCodeJava");
-        setActiveTab("create");
+        setActiveCodeTab("starterCodeJava"); setActiveTab("create");
     };
 
     const handleUserEditClick = (u) => {
         setSelectedUser({
-            id: u.id,
-            name: u.name || u.fullName || "",
-            username: u.username || "",
-            email: u.email || "",
-            phone: u.phone || "",
-            gender: u.gender || "",
-            birthDate: u.birthDate || "",
-            bio: u.bio || "",
-            githubUrl: u.githubUrl || "",
-            linkedinUrl: u.linkedinUrl || "",
-            portfolioUrl: u.portfolioUrl || "",
-            preferredLanguage: u.preferredLanguage || "JAVA",
-            location: u.location || "",
-            institution: u.institution || "",
-            degree: u.degree || "",
-            graduationYear: u.graduationYear || "",
-            skills: u.skills || "",
-            role: u.role || "USER",
-            organizationDetails: u.organizationDetails || "",
-            isHostVerified: !!u.isHostVerified,
-            profilePic: u.profilePic || null
+            id: u.id, name: u.name || u.fullName || "", username: u.username || "", email: u.email || "", phone: u.phone || "",
+            gender: u.gender || "", birthDate: u.birthDate || "", bio: u.bio || "", githubUrl: u.githubUrl || "",
+            linkedinUrl: u.linkedinUrl || "", portfolioUrl: u.portfolioUrl || "", preferredLanguage: u.preferredLanguage || "JAVA",
+            location: u.location || "", institution: u.institution || "", degree: u.degree || "",
+            graduationYear: u.graduationYear || "", skills: u.skills || "", role: u.role || "USER",
+            organizationDetails: u.organizationDetails || "", isHostVerified: !!u.isHostVerified, profilePic: u.profilePic || null
         });
         setIsUserModalOpen(true);
     };
 
     const handleDeleteProblem = (id) => {
-        setProblemToDelete(id);
-        setIsDeleteProblemModalOpen(true);
+        setProblemToDelete(id); setIsDeleteProblemModalOpen(true);
     };
 
     const confirmDeleteProblem = async () => {
@@ -914,14 +812,12 @@ function AdminDashboard() {
             const msg = err.response?.data?.message || err.response?.data || "Failed to delete problem.";
             setStatusMsg({ type: "error", text: typeof msg === 'string' ? msg : "Failed to delete problem." });
         } finally {
-            setIsDeleteProblemModalOpen(false);
-            setProblemToDelete(null);
+            setIsDeleteProblemModalOpen(false); setProblemToDelete(null);
         }
     };
 
     const handleDeleteUser = (id) => {
-        setUserToDelete(id);
-        setIsDeleteModalOpen(true);
+        setUserToDelete(id); setIsDeleteModalOpen(true);
     };
 
     const confirmDeleteUser = async () => {
@@ -935,28 +831,20 @@ function AdminDashboard() {
             const msg = err.response?.data?.message || err.response?.data || "Failed to delete user account.";
             setStatusMsg({ type: "error", text: typeof msg === 'string' ? msg : "Failed to delete user account." });
         } finally {
-            setIsDeleteModalOpen(false);
-            setUserToDelete(null);
+            setIsDeleteModalOpen(false); setUserToDelete(null);
         }
     };
 
     const confirmBulkDeleteTickets = async () => {
-        setBulkDeleting(true);
-        setStatusMsg({ type: "", text: "" });
+        setBulkDeleting(true); setStatusMsg({ type: "", text: "" });
         const ids = Array.from(selectedTicketIds);
-
         const results = await Promise.allSettled(ids.map((id) => API.delete(`/support/admin/${id}`)));
         const successCount = results.filter(r => r.status === "fulfilled").length;
 
-        if (successCount > 0) {
-            setStatusMsg({ type: "success", text: `${successCount} ticket(s) deleted successfully.` });
-        } else {
-            setStatusMsg({ type: "error", text: "Failed to delete selected tickets." });
-        }
+        if (successCount > 0) setStatusMsg({ type: "success", text: `${successCount} ticket(s) deleted successfully.` });
+        else setStatusMsg({ type: "error", text: "Failed to delete selected tickets." });
 
-        setSelectedTicketIds(new Set());
-        setBulkDeleting(false);
-        setIsBulkDeleteTicketModalOpen(false);
+        setSelectedTicketIds(new Set()); setBulkDeleting(false); setIsBulkDeleteTicketModalOpen(false);
         fetchTabSpecificData();
     };
 
@@ -977,9 +865,7 @@ function AdminDashboard() {
         } catch (err) {
             setStatusMsg({ type: "error", text: "Failed to delete ticket." });
         } finally {
-            setIsDeleteTicketModalOpen(false);
-            setTicketToDelete(null);
-            setSelectedTicket(null);
+            setIsDeleteTicketModalOpen(false); setTicketToDelete(null); setSelectedTicket(null);
         }
     };
 
@@ -988,14 +874,10 @@ function AdminDashboard() {
         setUpdatingTicket(true);
         try {
             await API.put(`/support/admin/${selectedTicket.id}/resolve`, null, {
-                params: {
-                    status: editTicketStatus,
-                    response: adminReplyText
-                }
+                params: { status: editTicketStatus, response: adminReplyText }
             });
             setStatusMsg({ type: "success", text: "Ticket response and status updated successfully." });
-            setSelectedTicket(null);
-            fetchTabSpecificData();
+            setSelectedTicket(null); fetchTabSpecificData();
         } catch (err) {
             setStatusMsg({ type: "error", text: "Failed to update the ticket." });
         } finally {
@@ -1004,48 +886,32 @@ function AdminDashboard() {
     };
 
     const handleInspectTicketModal = (tkt) => {
-        setSelectedTicket(tkt);
-        setAdminReplyText(tkt.adminResponse || "");
-        setEditTicketStatus(tkt.status || "OPEN");
+        setSelectedTicket(tkt); setAdminReplyText(tkt.adminResponse || ""); setEditTicketStatus(tkt.status || "OPEN");
     };
 
     const confirmBulkDeleteProblems = async () => {
-        setBulkDeleting(true);
-        setStatusMsg({ type: "", text: "" });
+        setBulkDeleting(true); setStatusMsg({ type: "", text: "" });
         const ids = Array.from(selectedProblemIds);
-
         const results = await Promise.allSettled(ids.map((id) => API.delete(`/admin/problems/${id}`)));
         const successCount = results.filter(r => r.status === "fulfilled").length;
 
-        if (successCount > 0) {
-            setStatusMsg({ type: "success", text: `${successCount} problem(s) deleted successfully.` });
-        } else {
-            setStatusMsg({ type: "error", text: "Failed to delete selected problems." });
-        }
+        if (successCount > 0) setStatusMsg({ type: "success", text: `${successCount} problem(s) deleted successfully.` });
+        else setStatusMsg({ type: "error", text: "Failed to delete selected problems." });
 
-        setSelectedProblemIds(new Set());
-        setBulkDeleting(false);
-        setIsBulkDeleteProblemModalOpen(false);
+        setSelectedProblemIds(new Set()); setBulkDeleting(false); setIsBulkDeleteProblemModalOpen(false);
         fetchTabSpecificData();
     };
 
     const confirmBulkDeleteUsers = async () => {
-        setBulkDeleting(true);
-        setStatusMsg({ type: "", text: "" });
+        setBulkDeleting(true); setStatusMsg({ type: "", text: "" });
         const ids = Array.from(selectedUserIds);
-
         const results = await Promise.allSettled(ids.map((id) => API.delete(`/admin/users/${id}`)));
         const successCount = results.filter(r => r.status === "fulfilled").length;
 
-        if (successCount > 0) {
-            setStatusMsg({ type: "success", text: `${successCount} user account(s) deleted successfully.` });
-        } else {
-            setStatusMsg({ type: "error", text: "Failed to delete selected users." });
-        }
+        if (successCount > 0) setStatusMsg({ type: "success", text: `${successCount} user account(s) deleted successfully.` });
+        else setStatusMsg({ type: "error", text: "Failed to delete selected users." });
 
-        setSelectedUserIds(new Set());
-        setBulkDeleting(false);
-        setIsBulkDeleteUserModalOpen(false);
+        setSelectedUserIds(new Set()); setBulkDeleting(false); setIsBulkDeleteUserModalOpen(false);
         fetchTabSpecificData();
     };
 
@@ -1067,38 +933,23 @@ function AdminDashboard() {
 
     const handleCopyId = (id) => {
         const text = `#${id}`;
-        if (navigator?.clipboard?.writeText) {
-            navigator.clipboard.writeText(text).catch(() => { });
-        }
-        setCopiedId(id);
-        setTimeout(() => setCopiedId(null), 1200);
+        if (navigator?.clipboard?.writeText) navigator.clipboard.writeText(text).catch(() => { });
+        setCopiedId(id); setTimeout(() => setCopiedId(null), 1200);
     };
 
     const handleProblemSort = (key) => {
-        if (problemSortKey === key) {
-            setProblemSortDir(prev => (prev === "asc" ? "desc" : "asc"));
-        } else {
-            setProblemSortKey(key);
-            setProblemSortDir("asc");
-        }
+        if (problemSortKey === key) setProblemSortDir(prev => (prev === "asc" ? "desc" : "asc"));
+        else { setProblemSortKey(key); setProblemSortDir("asc"); }
     };
 
     const handleUserSort = (key) => {
-        if (userSortKey === key) {
-            setUserSortDir(prev => (prev === "asc" ? "desc" : "asc"));
-        } else {
-            setUserSortKey(key);
-            setUserSortDir("asc");
-        }
+        if (userSortKey === key) setUserSortDir(prev => (prev === "asc" ? "desc" : "asc"));
+        else { setUserSortKey(key); setUserSortDir("asc"); }
     };
 
     const handleCertSort = (key) => {
-        if (certSortKey === key) {
-            setCertSortDir(prev => (prev === "asc" ? "desc" : "asc"));
-        } else {
-            setCertSortKey(key);
-            setCertSortDir("asc");
-        }
+        if (certSortKey === key) setCertSortDir(prev => (prev === "asc" ? "desc" : "asc"));
+        else { setCertSortKey(key); setCertSortDir("asc"); }
     };
 
     const SortIcon = ({ active, dir }) => {
@@ -1136,10 +987,8 @@ function AdminDashboard() {
     const filteredUsers = useMemo(() => users.filter((u) => {
         const query = userSearch.trim().toLowerCase();
         const matchesQuery = (
-            u.username?.toLowerCase().includes(query) ||
-            u.email?.toLowerCase().includes(query) ||
-            (u.name || u.fullName || "").toLowerCase().includes(query) ||
-            u.id?.toString().includes(query) ||
+            u.username?.toLowerCase().includes(query) || u.email?.toLowerCase().includes(query) ||
+            (u.name || u.fullName || "").toLowerCase().includes(query) || u.id?.toString().includes(query) ||
             u.institution?.toLowerCase().includes(query)
         );
         const matchesRole = (
@@ -1153,15 +1002,11 @@ function AdminDashboard() {
     const sortedUsers = useMemo(() => [...filteredUsers].sort((a, b) => {
         if (!userSortKey) return 0;
         let av, bv;
-        if (userSortKey === "id") {
-            av = Number(a.id || 0);
-            bv = Number(b.id || 0);
-        } else if (userSortKey === "name") {
-            av = (a.name || a.fullName || "").toLowerCase();
-            bv = (b.name || b.fullName || "").toLowerCase();
+        if (userSortKey === "id") { av = Number(a.id || 0); bv = Number(b.id || 0); }
+        else if (userSortKey === "name") {
+            av = (a.name || a.fullName || "").toLowerCase(); bv = (b.name || b.fullName || "").toLowerCase();
         } else {
-            av = (a[userSortKey] || "").toString().toLowerCase();
-            bv = (b[userSortKey] || "").toString().toLowerCase();
+            av = (a[userSortKey] || "").toString().toLowerCase(); bv = (b[userSortKey] || "").toString().toLowerCase();
         }
         if (av < bv) return userSortDir === "asc" ? -1 : 1;
         if (av > bv) return userSortDir === "asc" ? 1 : -1;
@@ -1171,10 +1016,8 @@ function AdminDashboard() {
     const filteredCertificates = useMemo(() => certificates.filter((cert) => {
         const query = certSearch.trim().toLowerCase();
         return (
-            cert.username?.toLowerCase().includes(query) ||
-            cert.userEmail?.toLowerCase().includes(query) ||
-            cert.title?.toLowerCase().includes(query) ||
-            cert.certificateHash?.toLowerCase().includes(query) ||
+            cert.username?.toLowerCase().includes(query) || cert.userEmail?.toLowerCase().includes(query) ||
+            cert.title?.toLowerCase().includes(query) || cert.certificateHash?.toLowerCase().includes(query) ||
             cert.milestoneType?.toLowerCase().includes(query)
         );
     }), [certificates, certSearch]);
@@ -1183,17 +1026,13 @@ function AdminDashboard() {
         if (!certSortKey) return 0;
         let av, bv;
         if (certSortKey === "issuedAt") {
-            av = new Date(a.issuedAt || 0).getTime();
-            bv = new Date(b.issuedAt || 0).getTime();
+            av = new Date(a.issuedAt || 0).getTime(); bv = new Date(b.issuedAt || 0).getTime();
         } else if (certSortKey === "username") {
-            av = (a.username || "").toLowerCase();
-            bv = (b.username || "").toLowerCase();
+            av = (a.username || "").toLowerCase(); bv = (b.username || "").toLowerCase();
         } else if (certSortKey === "title") {
-            av = (a.title || "").toLowerCase();
-            bv = (b.title || "").toLowerCase();
+            av = (a.title || "").toLowerCase(); bv = (b.title || "").toLowerCase();
         } else {
-            av = (a[certSortKey] || "").toString().toLowerCase();
-            bv = (b[certSortKey] || "").toString().toLowerCase();
+            av = (a[certSortKey] || "").toString().toLowerCase(); bv = (b[certSortKey] || "").toString().toLowerCase();
         }
         if (av < bv) return certSortDir === "asc" ? -1 : 1;
         if (av > bv) return certSortDir === "asc" ? 1 : -1;
@@ -1230,12 +1069,11 @@ function AdminDashboard() {
         if (contestLbStatusFilter === "COMPLETED") rows = rows.filter(lb => !lb.autoSubmitted);
         else if (contestLbStatusFilter === "DISQUALIFIED") rows = rows.filter(lb => lb.autoSubmitted);
 
-        const sorted = [...rows].sort((a, b) => {
+        return [...rows].sort((a, b) => {
             if (contestLbSort === "SOLVED") return (b.problemsSolved ?? b.solvedCount ?? 0) - (a.problemsSolved ?? a.solvedCount ?? 0);
             if (contestLbSort === "STRIKES") return (a.warningStrikes || 0) - (b.warningStrikes || 0);
             return (b.score || 0) - (a.score || 0);
         });
-        return sorted;
     }, [contestLeaderboard, contestLbSearch, contestLbSort, contestLbStatusFilter]);
 
     const filteredTickets = useMemo(() => tickets.filter(t => {
@@ -1253,19 +1091,12 @@ function AdminDashboard() {
         }, {});
     }, [tickets]);
 
-    const topStudent = leaderboard && leaderboard.length > 0 ? leaderboard[0] : null;
-
     const pro250Count = certificates.filter(c => c.milestoneType === "PRO_250").length;
     const master500Count = certificates.filter(c => c.milestoneType === "MASTER_500").length;
     const expert1000Count = certificates.filter(c => c.milestoneType === "EXPERT_1000").length;
 
     const exportProblemsCSV = () => {
-        const rows = sortedProblems.map(p => ({
-            id: p.id || p.problemId || p.problem_id,
-            title: p.title,
-            topic: p.topic,
-            difficulty: p.difficulty
-        }));
+        const rows = sortedProblems.map(p => ({ id: p.id || p.problemId || p.problem_id, title: p.title, topic: p.topic, difficulty: p.difficulty }));
         downloadCSV("problems_export.csv", [
             { key: "id", label: "ID" }, { key: "title", label: "Title" },
             { key: "topic", label: "Topic" }, { key: "difficulty", label: "Difficulty" }
@@ -1273,9 +1104,7 @@ function AdminDashboard() {
     };
 
     const exportUsersCSV = () => {
-        const rows = sortedUsers.map(u => ({
-            id: u.id, name: u.name || u.fullName || "", username: u.username, email: u.email, institution: u.institution || ""
-        }));
+        const rows = sortedUsers.map(u => ({ id: u.id, name: u.name || u.fullName || "", username: u.username, email: u.email, institution: u.institution || "" }));
         downloadCSV("users_export.csv", [
             { key: "id", label: "ID" }, { key: "name", label: "Full Name" },
             { key: "username", label: "Username" }, { key: "email", label: "Email" }, { key: "institution", label: "Institution" }
@@ -1284,116 +1113,68 @@ function AdminDashboard() {
 
     const exportCertificatesCSV = () => {
         const rows = sortedCertificates.map(c => ({
-            hash: c.certificateHash,
-            username: c.username,
-            email: c.userEmail,
-            title: c.title,
-            milestone: c.milestoneType,
-            issuedAt: new Date(c.issuedAt).toLocaleString()
+            hash: c.certificateHash, username: c.username, email: c.userEmail, title: c.title,
+            milestone: c.milestoneType, issuedAt: new Date(c.issuedAt).toLocaleString()
         }));
         downloadCSV("certifications_export.csv", [
-            { key: "hash", label: "Certificate Hash" },
-            { key: "username", label: "Candidate" },
-            { key: "email", label: "Email" },
-            { key: "title", label: "Milestone Title" },
-            { key: "milestone", label: "Milestone Type" },
-            { key: "issuedAt", label: "Claimed Date" }
+            { key: "hash", label: "Certificate Hash" }, { key: "username", label: "Candidate" },
+            { key: "email", label: "Email" }, { key: "title", label: "Milestone Title" },
+            { key: "milestone", label: "Milestone Type" }, { key: "issuedAt", label: "Claimed Date" }
         ], rows);
     };
 
     return (
         <div className="hq-dashboard-root animate-fade-in">
             <aside className="hq-sidebar">
-                <div className="hq-sidebar-top-group">
+                <div className="hq-sidebar-top-group custom-scroll">
                     <div className="hq-brand-title">
                         Code<span>XO</span> <span className="hq-staff-pill">ADMIN</span>
                     </div>
 
                     <nav className="hq-menu-stack">
-                        <button
-                            title="Dashboard Overview"
-                            className={`hq-nav-btn ${activeTab === "metrics" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("metrics"); setEditingId(null); setInspectedContest(null); }}
-                        >
-                            <BarChart3 size={16} /> <span>Overview</span>
-                        </button>
-                        <button
-                            title="Manage Assessments"
-                            className={`hq-nav-btn ${activeTab === "contests" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("contests"); setEditingId(null); setInspectedContest(null); }}
-                        >
-                            <ClipboardList size={16} /> <span>Assessments</span>
-                        </button>
-                        <button
-                            title="Create Problem"
-                            className={`hq-nav-btn ${activeTab === "create" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("create"); setInspectedContest(null); handleResetForm(); }}
-                        >
-                            <PlusCircle size={16} /> <span>Add Problem</span>
-                        </button>
-                        <button
-                            title="Add Test Cases"
-                            className={`hq-nav-btn ${activeTab === "testcases" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("testcases"); setEditingId(null); setInspectedContest(null); }}
-                        >
-                            <FolderCode size={16} /> <span>Add Test Cases</span>
-                        </button>
-                        <button
-                            title="Problem Directory"
-                            className={`hq-nav-btn ${activeTab === "manage" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("manage"); setEditingId(null); setInspectedContest(null); }}
-                        >
-                            <Database size={16} /> <span>All Problems</span>
-                        </button>
-                        <button
-                            title="User Management"
-                            className={`hq-nav-btn ${activeTab === "users" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("users"); setEditingId(null); setInspectedContest(null); }}
-                        >
-                            <Users size={16} /> <span>User Management</span>
-                        </button>
-                        <button
-                            title="Host Verification Requests"
-                            className={`hq-nav-btn ${activeTab === "host-requests" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("host-requests"); setEditingId(null); setInspectedContest(null); }}
-                        >
-                            <ShieldCheck size={16} /> <span>Host Requests</span>
-                            {hostRequests.length > 0 && <span className="hq-badge count-badge ml-1">{hostRequests.length}</span>}
-                        </button>
-                        <button
-                            title="Certifications & Courses"
-                            className={`hq-nav-btn ${activeTab === "certificates" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("certificates"); setEditingId(null); setInspectedContest(null); }}
-                        >
-                            <Award size={16} /> <span>Certifications</span>
-                        </button>
-                        <button
-                            title="Helpdesk & Support"
-                            className={`hq-nav-btn ${activeTab === "support" ? "active" : ""}`}
-                            onClick={() => { setActiveTab("support"); setEditingId(null); setInspectedContest(null); }}
-                        >
-                            <LifeBuoy size={16} /> <span>Support Desk</span>
-                        </button>
+                        {[
+                            { id: "metrics", icon: BarChart3, label: "Overview" },
+                            { id: "contests", icon: ClipboardList, label: "Assessments" },
+                            { id: "create", icon: PlusCircle, label: "Add Problem" },
+                            { id: "testcases", icon: FolderCode, label: "Test Cases" },
+                            { id: "manage", icon: Database, label: "Library" },
+                            { id: "users", icon: Users, label: "Users" },
+                            { id: "host-requests", icon: ShieldCheck, label: "Host Requests", badge: hostRequests.length },
+                            { id: "certificates", icon: Award, label: "Certifications" },
+                            { id: "support", icon: LifeBuoy, label: "Support" }
+                        ].map(item => (
+                            <button 
+                                key={item.id} 
+                                title={item.label}
+                                className={`hq-nav-btn ${activeTab === item.id ? "active" : ""}`} 
+                                onClick={() => { setActiveTab(item.id); setEditingId(null); setInspectedContest(null); }}
+                            >
+                                <item.icon size={16} /> <span>{item.label}</span>
+                                {item.badge > 0 && <span className="hq-menu-badge">{item.badge}</span>}
+                            </button>
+                        ))}
                     </nav>
                 </div>
 
-                <div className="hq-sidebar-user-tag">
-                    <div className="avatar-placeholder admin-avatar">
-                        {getProfileImageSrc(user?.profilePic) ? (
-                            <img src={getProfileImageSrc(user.profilePic)} alt="Admin" style={{width: '100%', height: '100%', borderRadius: '6px', objectFit: 'cover'}} />
-                        ) : (
-                            "A"
-                        )}
+                <div className="hq-sidebar-bottom-group">
+                    <div className="hq-sidebar-user-tag">
+                        <div className="avatar-placeholder admin-avatar" style={{backgroundColor: '#ef4444', color: 'white'}}>
+                            {getProfileImageSrc(user?.profilePic) ? (
+                                <img src={getProfileImageSrc(user.profilePic)} alt="Admin" style={{width: '100%', height: '100%', borderRadius: '6px', objectFit: 'cover'}} />
+                            ) : (
+                                (user?.fullName || user?.name || "A")[0].toUpperCase()
+                            )}
+                        </div>
+                        <div className="user-meta">
+                            <h4>{user?.fullName || user?.name || "Administrator"}</h4>
+                            <span>@{user?.username || "admin"}</span>
+                        </div>
                     </div>
-                    <div className="user-meta">
-                        <h4>{user?.fullName || user?.name || "Administrator"}</h4>
-                        <span>@{user?.username || "admin"}</span>
-                    </div>
-                </div>
 
-                <button className="hq-logout-btn flex-cell-center" onClick={logout}>
-                    <LogOut size={13} className="inline-spacer" /> <span>Log Out</span>
-                </button>
+                    <button className="hq-logout-btn flex-cell-center" onClick={logout}>
+                        <LogOut size={15} /> <span>Log Out</span>
+                    </button>
+                </div>
             </aside>
 
             <main className="hq-stage custom-scroll">
@@ -1457,6 +1238,11 @@ function AdminDashboard() {
                                     <div className="card-icon-wrap"><Database size={18} /></div>
                                 </div>
                                 <span className="card-subtext">Active Database Challenges</span>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-easy"></span> Easy: {aggregatedMetrics.easyCount}</span>
+                                    <span><span className="dot bg-medium"></span> Med: {aggregatedMetrics.mediumCount}</span>
+                                    <span><span className="dot bg-hard"></span> Hard: {aggregatedMetrics.hardCount}</span>
+                                </div>
                             </div>
 
                             <div className="metric-card-box rank-box">
@@ -1468,6 +1254,10 @@ function AdminDashboard() {
                                     <div className="card-icon-wrap"><Users size={18} /></div>
                                 </div>
                                 <span className="card-subtext">Registered Students</span>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-admin"></span> Admins: {users.filter(u => u.role === "ADMIN").length}</span>
+                                    <span><span className="dot bg-user"></span> Users: {users.filter(u => u.role !== "ADMIN").length}</span>
+                                </div>
                             </div>
 
                             <div className="metric-card-box accuracy-box">
@@ -1479,6 +1269,10 @@ function AdminDashboard() {
                                     <div className="card-icon-wrap"><ClipboardList size={18} /></div>
                                 </div>
                                 <span className="card-subtext">Live & Concluded Arenas</span>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-live"></span> Live: {aggregatedMetrics.liveContests}</span>
+                                    <span><span className="dot bg-concluded"></span> Ended: {aggregatedMetrics.endedContests}</span>
+                                </div>
                             </div>
 
                             <div className="metric-card-box streak-box">
@@ -1490,6 +1284,10 @@ function AdminDashboard() {
                                     <div className="card-icon-wrap" style={{ color: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.08)' }}><AlertCircle size={18} /></div>
                                 </div>
                                 <span className="card-subtext">{aggregatedMetrics.resolvedTickets} Resolved Tickets</span>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-open"></span> Open: {aggregatedMetrics.openTickets}</span>
+                                    <span><span className="dot bg-resolved"></span> Closed: {aggregatedMetrics.resolvedTickets}</span>
+                                </div>
                             </div>
                         </div>
 
@@ -1504,9 +1302,17 @@ function AdminDashboard() {
                                     </div>
                                     <span className="activity-total-tag">{aggregatedMetrics.totalProblems} Total</span>
                                 </div>
-                                <div className="donut-and-bars-wrapper">
+                                <div className="donut-and-bars-wrapper flex-row gap-4">
+                                    <div className="donut-chart-container">
+                                        <div className="css-donut-chart" style={{ background: `conic-gradient(#10b981 0% ${easyPct}%, #f59e0b ${easyPct}% ${easyPct + mediumPct}%, #ef4444 ${easyPct + mediumPct}% 100%)` }}>
+                                            <div className="donut-hole">
+                                                <PieChartIcon size={24} className="text-dim" />
+                                                <span>Total</span>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <div className="difficulty-bar-list flex-1">
-                                        <div className="difficulty-bar-row">
+                                        <div className="difficulty-bar-row css-bar-chart">
                                             <div className="difficulty-bar-top">
                                                 <span className="row-title color-easy font-bold">Easy Challenges</span>
                                                 <span className="row-value font-mono font-bold text-dark">{aggregatedMetrics.easyCount} ({easyPct.toFixed(0)}%)</span>
@@ -1515,7 +1321,7 @@ function AdminDashboard() {
                                                 <div className="difficulty-bar-fill fill-easy" style={{ width: `${easyPct}%` }} />
                                             </div>
                                         </div>
-                                        <div className="difficulty-bar-row">
+                                        <div className="difficulty-bar-row css-bar-chart">
                                             <div className="difficulty-bar-top">
                                                 <span className="row-title color-medium font-bold">Medium Challenges</span>
                                                 <span className="row-value font-mono font-bold text-dark">{aggregatedMetrics.mediumCount} ({mediumPct.toFixed(0)}%)</span>
@@ -1524,7 +1330,7 @@ function AdminDashboard() {
                                                 <div className="difficulty-bar-fill fill-medium" style={{ width: `${mediumPct}%` }} />
                                             </div>
                                         </div>
-                                        <div className="difficulty-bar-row">
+                                        <div className="difficulty-bar-row css-bar-chart">
                                             <div className="difficulty-bar-top">
                                                 <span className="row-title color-hard font-bold">Hard Challenges</span>
                                                 <span className="row-value font-mono font-bold text-dark">{aggregatedMetrics.hardCount} ({hardPct.toFixed(0)}%)</span>
@@ -1551,7 +1357,7 @@ function AdminDashboard() {
                                         <p className="no-data-hint">No language usage statistics available yet.</p>
                                     ) : (
                                         <>
-                                            <div className="lang-stacked-bar">
+                                            <div className="lang-stacked-bar stacked-progress-bar">
                                                 {languageChartData.map((item, index) => (
                                                     <div 
                                                         key={item.lang} 
@@ -2506,8 +2312,8 @@ function AdminDashboard() {
                                 </div>
                             ) : (
                                 hostRequests.map((req, idx) => (
-                                    <div key={req.id} className="host-request-card row-animate-in" style={{ "--row-index": idx }}>
-                                        <div className="req-card-header">
+                                    <div key={req.id} className="host-req-row-card row-animate-in" style={{ "--row-index": idx }}>
+                                        <div className="req-candidate-col">
                                             <div className="flex-cell-center gap-2">
                                                 {getProfileImageSrc(req.profilePic) ? (
                                                     <img src={getProfileImageSrc(req.profilePic)} alt="avatar" style={{width:'38px', height:'38px', borderRadius:'8px', objectFit:'cover'}} />
@@ -2515,21 +2321,21 @@ function AdminDashboard() {
                                                     <div className="avatar-placeholder">{req.username[0].toUpperCase()}</div>
                                                 )}
                                                 <div>
-                                                    <h4 style={{margin:0, fontSize:'14px', color:'#18181b', fontWeight:'800'}}>{req.fullName || req.name}</h4>
-                                                    <span style={{fontSize:'12px', color:'#71717a'}}>@{req.username} • {req.email}</span>
+                                                    <h4 className="req-name">{req.fullName || req.name}</h4>
+                                                    <span className="req-meta">@{req.username} • {req.email}</span>
                                                 </div>
                                             </div>
                                         </div>
-                                        <div className="org-details-box custom-scroll">
-                                            <span className="font-bold flex-cell-center gap-1 mb-1" style={{color:'#18181b'}}><Building2 size={13}/> Submitted Details:</span>
+                                        <div className="req-org-col custom-scroll">
+                                            <span className="font-bold flex-cell-center gap-1 mb-1 text-dark"><Building2 size={13}/> Submitted Details:</span>
                                             {req.organizationDetails}
                                         </div>
-                                        <div className="req-card-actions">
-                                            <button type="button" className="hq-discard-btn flex-cell-center gap-1 font-bold" style={{color:'#dc2626', borderColor:'rgba(220, 38, 38, 0.2)'}} onClick={() => handleVerifyHost(req.id, false)}>
+                                        <div className="req-action-col">
+                                            <button type="button" className="hq-discard-btn flex-cell-center gap-1 font-bold reject-btn" onClick={() => handleVerifyHost(req.id, false)}>
                                                 <ShieldBan size={14}/> Reject
                                             </button>
-                                            <button type="button" className="hq-submit-btn flex-cell-center gap-1 font-bold" style={{backgroundColor:'#16a34a'}} onClick={() => handleVerifyHost(req.id, true)}>
-                                                <ShieldCheck size={14}/> Approve Host
+                                            <button type="button" className="hq-submit-btn flex-cell-center gap-1 font-bold accept-btn" onClick={() => handleVerifyHost(req.id, true)}>
+                                                <ShieldCheck size={14}/> Accept
                                             </button>
                                         </div>
                                     </div>
@@ -3559,16 +3365,18 @@ function AdminDashboard() {
                                     <h4 style={{margin: 0, fontSize: '16px'}}>{selectedUser.name}</h4>
                                     <span className="text-dim text-xs">@{selectedUser.username}</span>
                                 </div>
-                                <div className="hq-input-group mb-0" style={{flexShrink: 0}}>
+                                <div className="modern-role-selector">
+                                    <ShieldCheck size={14} className="m-role-icon" />
                                     <select 
-                                        className="hq-select-input font-bold" 
+                                        className="m-role-select" 
                                         value={selectedUser.role} 
-                                        style={{padding: '6px 12px', fontSize: '11px', backgroundColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.05)' : '#fff', color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#18181b', borderColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.2)' : '#e4e4e7'}}
                                         onChange={(e) => handleRoleChange(selectedUser.id, e.target.value)}
+                                        style={{ backgroundColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.05)' : '#fff', color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#18181b', borderColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.2)' : '#e4e4e7'}}
                                     >
                                         <option value="USER">Standard User</option>
                                         <option value="ADMIN">System Admin</option>
                                     </select>
+                                    <ChevronDown size={14} className="m-role-chevron" />
                                 </div>
                             </div>
 

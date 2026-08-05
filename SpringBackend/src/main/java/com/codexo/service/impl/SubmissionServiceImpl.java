@@ -14,6 +14,8 @@ import com.codexo.repository.SubmissionRepository;
 import com.codexo.repository.UserRepository;
 import com.codexo.service.CodeExecutionService;
 import com.codexo.service.SubmissionService;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,8 +78,14 @@ public class SubmissionServiceImpl implements SubmissionService {
     @Transactional
     @SuppressWarnings("unchecked")
     public SubmissionDto createSubmission(SubmissionDto submissionDto) {
-        User user = userRepository.findById(submissionDto.getUserId())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + submissionDto.getUserId()));
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new SecurityException("Unauthorized submission attempt.");
+        }
+        String currentPrincipalEmail = auth.getName();
+        User user = userRepository.findByEmail(currentPrincipalEmail)
+                .orElseGet(() -> userRepository.findByUsername(currentPrincipalEmail)
+                        .orElseThrow(() -> new ResourceNotFoundException("Authenticated user context not found")));
 
         double timeLimit = 5.0;
         double memoryLimit = 256.0;
@@ -86,12 +94,10 @@ public class SubmissionServiceImpl implements SubmissionService {
         Problem libraryProblem = null;
         String customProblemId = null;
 
-        // Route evaluation based on Context (Contest vs Standard Library)
         if (submissionDto.getContestId() != null && Boolean.TRUE.equals(submissionDto.getIsCustomProblem())) {
             Contest contest = contestRepository.findById(submissionDto.getContestId())
                 .orElseThrow(() -> new ResourceNotFoundException("Contest not found"));
             
-            // Extract the String/Long ID
             String targetId = String.valueOf(submissionDto.getProblemId());
             ContestProblem cp = contest.getContestProblems().stream()
                     .filter(p -> p.getId().toString().equals(targetId) || p.getCustomId().equals(targetId))
@@ -155,7 +161,7 @@ public class SubmissionServiceImpl implements SubmissionService {
             finalStatus = SubmissionStatus.ACCEPTED;
         }
 
-        int passedCases = 0; // Tracking for Dynamic Scoring
+        int passedCases = 0; 
 
         for (int index = 0; index < systemTestCases.size(); index++) {
             var databaseCase = systemTestCases.get(index);
@@ -166,8 +172,10 @@ public class SubmissionServiceImpl implements SubmissionService {
 
             currentCase.put("index", index);
             currentCase.put("input", databaseCase.get("input"));
-            currentCase.put("expected", expected);
-            currentCase.put("actual", actual);
+            
+            boolean isHiddenCase = Boolean.TRUE.equals(databaseCase.get("hidden"));
+            currentCase.put("expected", isHiddenCase ? "[HIDDEN]" : expected);
+            currentCase.put("actual", isHiddenCase ? (isSuccessfulEngineStatus(currentCase.getOrDefault("status", "").toString()) ? "[PASSED]" : "[FAILED]") : actual);
 
             String engineCaseStatus = currentCase.getOrDefault("status", globalEngineStatus).toString();
 
@@ -192,14 +200,11 @@ public class SubmissionServiceImpl implements SubmissionService {
                 }
             } else {
                 currentCase.put("status", SubmissionStatus.ACCEPTED.name());
-                passedCases++; // Passed Test Case Registered
+                passedCases++; 
             }
             populatedCases.add(currentCase);
         }
 
-        // ==========================================================
-        // DYNAMIC CONTEST SCORING INJECTION
-        // ==========================================================
         if (submissionDto.getContestId() != null) {
             double marksPerCase = (double) totalMarks / systemTestCases.size();
             int scoreEarned = (int) Math.round(marksPerCase * passedCases);
@@ -217,12 +222,11 @@ public class SubmissionServiceImpl implements SubmissionService {
         double executionTime = getDoubleMetric(executionResult, "executionTime");
         double memoryUsed = getDoubleMetric(executionResult, "memoryUsed");
 
-        // Save History Log with the updated Contest ID mapping
         Submission submission = new Submission();
         submission.setUser(user);
-        submission.setProblem(libraryProblem); // Will be null for Custom Contest Problems
+        submission.setProblem(libraryProblem); 
         submission.setCustomProblemId(customProblemId);
-        submission.setContestId(submissionDto.getContestId()); // MAPPED CONTEST ID FOR LEADERBOARD STATS
+        submission.setContestId(submissionDto.getContestId()); 
         submission.setLanguage(submissionDto.getLanguage());
         submission.setSourceCode(submissionDto.getSourceCode());
         submission.setStatus(finalStatus);

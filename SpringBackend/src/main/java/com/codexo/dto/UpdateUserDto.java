@@ -1,6 +1,5 @@
 package com.codexo.dto;
 
-import com.codexo.enums.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -20,9 +19,6 @@ public class UpdateUserDto {
 
     private String fullName;
     private String name;
-    private String password;
-    private Role role;
-    private Boolean active;
 
     private String phone;
     private String gender;

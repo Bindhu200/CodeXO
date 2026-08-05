@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/admin")
-@CrossOrigin(origins = "*")
 public class AdminController {
 
     private final ProblemRepository problemRepository;
@@ -77,7 +76,6 @@ public class AdminController {
         return ResponseEntity.ok(userService.getAllUsers());
     }
 
-    // --- NEW ADMIN CAPABILITIES ---
     @PutMapping("/users/{id}/role")
     public ResponseEntity<?> changeUserRole(@PathVariable Long id, @RequestParam Role role) {
         User user = userRepository.findById(id)
@@ -88,10 +86,10 @@ public class AdminController {
     }
 
     @GetMapping("/host-requests")
-    public ResponseEntity<List<User>> getPendingHostRequests() {
-        // Return users who have submitted org details but are not verified yet
-        List<User> pendingRequests = userRepository.findAll().stream()
+    public ResponseEntity<List<UserDto>> getPendingHostRequests() {
+        List<UserDto> pendingRequests = userRepository.findAll().stream()
                 .filter(u -> u.getOrganizationDetails() != null && !u.isHostVerified())
+                .map(u -> userService.getUserById(u.getId()))
                 .collect(Collectors.toList());
         return ResponseEntity.ok(pendingRequests);
     }
@@ -103,14 +101,12 @@ public class AdminController {
         
         user.setHostVerified(approve);
         if (!approve) {
-            // Clear the application if rejected so they can apply again if needed
             user.setOrganizationDetails(null); 
         }
         userRepository.save(user);
         
         return ResponseEntity.ok(approve ? "User verified as host." : "Host request rejected and cleared.");
     }
-    // ------------------------------
 
     @PutMapping("/users/{id}")
     public ResponseEntity<?> updateUserStandard(@PathVariable Long id, @RequestBody @Valid UserDto userDto) {
@@ -120,9 +116,9 @@ public class AdminController {
 
     @DeleteMapping("/users/{id}")
     @Transactional
-    public ResponseEntity<?> deleteUserStandard(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteUserStandard(@PathVariable Long id) {
         userService.deleteUser(id);
-        return ResponseEntity.ok("User profile removed from system context.");
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/problems")
@@ -144,22 +140,22 @@ public class AdminController {
             Problem savedProblem = problemRepository.save(problem);
             return ResponseEntity.ok(savedProblem);
         } else {
-            return ResponseEntity.status(404).body("Target challenge entity mismatch.");
+            return ResponseEntity.notFound().build();
         }
     }
 
     @DeleteMapping("/problems/{id}")
     @Transactional
-    public ResponseEntity<?> deleteProblemStandard(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteProblemStandard(@PathVariable Long id) {
         if (!problemRepository.existsById(id)) {
-            return ResponseEntity.status(404).body("Problem ID not found.");
+            return ResponseEntity.notFound().build();
         }
 
         submissionRepository.deleteByProblemId(id);
         testCaseRepository.deleteByProblemId(id);
         problemRepository.deleteById(id);
 
-        return ResponseEntity.ok("Problem deleted successfully.");
+        return ResponseEntity.noContent().build();
     }
 
     private void mapDtoToProblem(ProblemDto dto, Problem problem) {

@@ -12,7 +12,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/contests")
-@CrossOrigin(origins = "*") 
 public class ContestController {
 
     private final ContestService contestService;
@@ -49,7 +48,6 @@ public class ContestController {
         return ResponseEntity.ok(contestService.getContestLeaderboard(id, auth.getName()));
     }
 
-    // UPDATED endpoint mapping to take the password string for private lobbies
     @PostMapping("/{id}/join")
     public ResponseEntity<Boolean> joinLobby(@PathVariable Long id, @RequestParam(required = false) String password, Authentication auth) {
         return ResponseEntity.ok(contestService.joinLobby(id, password, auth.getName()));

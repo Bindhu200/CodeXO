@@ -1,5 +1,6 @@
 package com.codexo.controller;
 
+import com.codexo.dto.UpdateUserDto;
 import com.codexo.dto.UserDto;
 import com.codexo.service.UserService;
 import jakarta.validation.Valid;
@@ -38,7 +39,26 @@ public class UserController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<UserDto> updateUser(@PathVariable Long id, @RequestBody UserDto userDto) {
+    public ResponseEntity<UserDto> updateUser(@PathVariable Long id, @RequestBody UpdateUserDto updateDto) {
+        UserDto userDto = new UserDto();
+        userDto.setUsername(updateDto.getUsername());
+        userDto.setEmail(updateDto.getEmail());
+        userDto.setFullName(updateDto.getFullName());
+        userDto.setName(updateDto.getName());
+        userDto.setPhone(updateDto.getPhone());
+        userDto.setGender(updateDto.getGender());
+        userDto.setBirthDate(updateDto.getBirthDate());
+        userDto.setBio(updateDto.getBio());
+        userDto.setGithubUrl(updateDto.getGithubUrl());
+        userDto.setLinkedinUrl(updateDto.getLinkedinUrl());
+        userDto.setPortfolioUrl(updateDto.getPortfolioUrl());
+        userDto.setPreferredLanguage(updateDto.getPreferredLanguage());
+        userDto.setLocation(updateDto.getLocation());
+        userDto.setInstitution(updateDto.getInstitution());
+        userDto.setDegree(updateDto.getDegree());
+        userDto.setGraduationYear(updateDto.getGraduationYear());
+        userDto.setSkills(updateDto.getSkills());
+
         return ResponseEntity.ok(userService.updateUser(id, userDto));
     }
 
@@ -48,12 +68,10 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
-    // --- NEW ENDPOINT FOR PROFILE PICTURE UPLOAD ---
     @PostMapping("/profile-pic")
     public ResponseEntity<UserDto> uploadProfilePic(
             @RequestParam("file") MultipartFile file,
             Authentication authentication) {
-        // authentication.getName() securely grabs the email/username from the JWT token
         return ResponseEntity.ok(userService.uploadProfilePic(authentication.getName(), file));
     }
 }

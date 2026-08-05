@@ -11,7 +11,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/courses")
-@CrossOrigin(origins = "*")
 public class CourseController {
 
     private final CourseService courseService;
@@ -30,13 +29,11 @@ public class CourseController {
         return ResponseEntity.ok(courseService.getCourseById(id));
     }
 
-    // Admin only - mapping raw entities for brevity in creation
     @PostMapping
     public ResponseEntity<Course> createCourse(@RequestBody Course course) {
         return ResponseEntity.ok(courseService.createCourse(course));
     }
 
-    // Takes a map of { questionId: selectedOptionIndex }
     @PostMapping("/{id}/submit")
     public ResponseEntity<Map<String, Object>> submitQuiz(
             @PathVariable Long id, 

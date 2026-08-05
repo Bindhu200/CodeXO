@@ -2,7 +2,6 @@ package com.codexo.controller;
 
 import com.codexo.entity.Problem;
 import com.codexo.entity.TestCase;
-import com.codexo.entity.Submission;
 import com.codexo.enums.SubmissionStatus;
 import com.codexo.repository.ProblemRepository;
 import com.codexo.repository.SubmissionRepository;
@@ -14,7 +13,6 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/problems")
-@CrossOrigin(origins = "*")
 public class ProblemController {
 
     private final ProblemRepository problemRepository;
@@ -63,12 +61,12 @@ public class ProblemController {
 
     @DeleteMapping("/admin/delete/{id}")
     @Transactional
-    public ResponseEntity<?> deleteProblemAdmin(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteProblemAdmin(@PathVariable Long id) {
         if (!problemRepository.existsById(id)) {
             return ResponseEntity.notFound().build();
         }
         problemRepository.deleteById(id);
-        return ResponseEntity.ok("Problem deleted successfully.");
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")
@@ -109,7 +107,13 @@ public class ProblemController {
                 Map<String, Object> tcMap = new HashMap<>();
                 tcMap.put("id", tc.getId());
                 tcMap.put("input", tc.getInput());
-                tcMap.put("expectedOutput", tc.getExpectedOutput());
+                
+                if (tc.isHidden()) {
+                    tcMap.put("expectedOutput", null);
+                } else {
+                    tcMap.put("expectedOutput", tc.getExpectedOutput());
+                }
+
                 tcMap.put("sample", tc.isSample());
                 tcMap.put("hidden", tc.isHidden());
                 tcMap.put("timeLimit", tc.getTimeLimit());
@@ -155,7 +159,13 @@ public class ProblemController {
                     Map<String, Object> tcMap = new HashMap<>();
                     tcMap.put("id", tc.getId());
                     tcMap.put("input", tc.getInput());
-                    tcMap.put("expectedOutput", tc.getExpectedOutput());
+                    
+                    if (tc.isHidden()) {
+                        tcMap.put("expectedOutput", null);
+                    } else {
+                        tcMap.put("expectedOutput", tc.getExpectedOutput());
+                    }
+
                     tcMap.put("sample", tc.isSample());
                     tcMap.put("hidden", tc.isHidden());
                     tcMap.put("timeLimit", tc.getTimeLimit());
@@ -181,28 +191,41 @@ public class ProblemController {
             problems = problemRepository.findAll();
         }
 
+        List<Object[]> globalStatsRaw = submissionRepository.getGlobalProblemStats();
+        Map<Long, long[]> globalStatsMap = new HashMap<>();
+        for (Object[] row : globalStatsRaw) {
+            Long problemId = (Long) row[0];
+            long total = (Long) row[1];
+            long accepted = row[2] != null ? ((Number) row[2]).longValue() : 0L;
+            globalStatsMap.put(problemId, new long[]{total, accepted});
+        }
+
+        List<Object[]> userStatusesRaw = submissionRepository.getUserProblemStatuses(userId);
+        Map<Long, Boolean> userHasSolvedMap = new HashMap<>();
+        Map<Long, Boolean> userHasAttemptedMap = new HashMap<>();
+        for (Object[] row : userStatusesRaw) {
+            Long problemId = (Long) row[0];
+            SubmissionStatus status = (SubmissionStatus) row[1];
+            if (status == SubmissionStatus.ACCEPTED) {
+                userHasSolvedMap.put(problemId, true);
+            }
+            userHasAttemptedMap.put(problemId, true);
+        }
+
         List<Map<String, Object>> responseList = new ArrayList<>();
-        List<Submission> userSubmissions = submissionRepository.findByUserIdWithProblems(userId);
 
         for (Problem p : problems) {
-            List<Submission> globalSubmissions = submissionRepository.findByProblemId(p.getId());
-            long totalGlobal = globalSubmissions.size();
-            long totalAccepted = globalSubmissions.stream()
-                    .filter(s -> s.getStatus() != null && (s.getStatus() == SubmissionStatus.ACCEPTED || "ACCEPTED".equalsIgnoreCase(s.getStatus().name())))
-                    .count();
+            long[] stats = globalStatsMap.getOrDefault(p.getId(), new long[]{0L, 0L});
+            long totalGlobal = stats[0];
+            long totalAccepted = stats[1];
 
             double calculatedAcceptance = totalGlobal == 0 ? 0.0 : ((double) totalAccepted / totalGlobal) * 100.0;
 
             String professionalStatus = "UNATTEMPTED";
-            
-            List<Submission> filteredAttempts = userSubmissions.stream()
-                    .filter(s -> s.getProblem() != null && s.getProblem().getId().equals(p.getId()))
-                    .toList();
-
-            if (!filteredAttempts.isEmpty()) {
-                boolean hasAccepted = filteredAttempts.stream()
-                        .anyMatch(s -> s.getStatus() != null && (s.getStatus() == SubmissionStatus.ACCEPTED || "ACCEPTED".equalsIgnoreCase(s.getStatus().name())));
-                professionalStatus = hasAccepted ? "SOLVED" : "ATTEMPTED";
+            if (userHasSolvedMap.containsKey(p.getId())) {
+                professionalStatus = "SOLVED";
+            } else if (userHasAttemptedMap.containsKey(p.getId())) {
+                professionalStatus = "ATTEMPTED";
             }
 
             Map<String, Object> map = new HashMap<>();

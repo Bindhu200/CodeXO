@@ -51,7 +51,6 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             
-            // Return 401 Unauthorized instead of default 403 when authentication fails/missing
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint((request, response, authException) -> {
                     response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized - Please log in");
@@ -61,10 +60,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**", "/api/public/**", "/api/certificates/public/**").permitAll()
                 
-                // Strict Admin Rules
+                .requestMatchers("/api/problems/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                
                 .requestMatchers("/api/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
                 
-                // User & Shared Rules
                 .requestMatchers(
                     "/api/dashboard/stats/**", 
                     "/api/problems/**", 

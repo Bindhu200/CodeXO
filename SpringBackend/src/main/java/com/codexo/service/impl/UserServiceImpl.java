@@ -7,6 +7,8 @@ import com.codexo.repository.CertificateRepository;
 import com.codexo.repository.SubmissionRepository;
 import com.codexo.repository.UserRepository;
 import com.codexo.service.UserService;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -67,6 +69,15 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
 
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated()) {
+            boolean isAdmin = auth.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+            if (!isAdmin && !user.getEmail().equalsIgnoreCase(auth.getName())) {
+                throw new SecurityException("Unauthorized: You do not have permission to update this profile.");
+            }
+        }
+
         if (userDto.getEmail() != null && !user.getEmail().equalsIgnoreCase(userDto.getEmail()) 
                 && userRepository.existsByEmail(userDto.getEmail())) {
             throw new IllegalArgumentException("The specified email address is already bound to another profile.");
@@ -90,15 +101,6 @@ public class UserServiceImpl implements UserService {
             user.setEmail(userDto.getEmail());
         }
 
-        if (userDto.getRole() != null) {
-            user.setRole(userDto.getRole());
-        }
-
-        if (userDto.getPassword() != null && !userDto.getPassword().trim().isEmpty()) {
-            user.setPassword(userDto.getPassword()); 
-        }
-
-        // Standard string updates
         user.setPhone(userDto.getPhone());
         user.setGender(userDto.getGender());
         user.setBirthDate(userDto.getBirthDate());
@@ -113,7 +115,6 @@ public class UserServiceImpl implements UserService {
         user.setGraduationYear(userDto.getGraduationYear());
         user.setSkills(userDto.getSkills());
 
-        // Update Org Details if provided (isHostVerified is intentionally excluded here for security)
         if (userDto.getOrganizationDetails() != null) {
             user.setOrganizationDetails(userDto.getOrganizationDetails());
         }
@@ -152,7 +153,6 @@ public class UserServiceImpl implements UserService {
             
             Files.copy(file.getInputStream(), path.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
             
-            // Assuming static hosting will serve this path via WebMvcConfigurer later
             String fileUrl = "/uploads/" + fileName;
             user.setProfilePic(fileUrl);
             
@@ -203,6 +203,7 @@ public class UserServiceImpl implements UserService {
         user.setFullName(nameValue);
         user.setRole(dto.getRole());
         user.setActive(dto.isActive());
+        
         user.setPassword(dto.getPassword());
 
         user.setProfilePic(dto.getProfilePic());
@@ -218,8 +219,8 @@ public class UserServiceImpl implements UserService {
         user.setPortfolioUrl(dto.getPortfolioUrl());
         user.setPreferredLanguage(dto.getPreferredLanguage());
         user.setLocation(dto.getLocation());
-        user.setInstitution(dto.getInstitution());
-        user.setDegree(dto.getDegree());
+        user.setInstitution(user.getInstitution());
+        user.setDegree(user.getDegree());
         user.setGraduationYear(dto.getGraduationYear());
         user.setSkills(dto.getSkills());
 

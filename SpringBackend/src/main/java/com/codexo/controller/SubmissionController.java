@@ -19,7 +19,6 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/submissions")
-@CrossOrigin(origins = "*")
 public class SubmissionController {
 
     private final SubmissionService submissionService;

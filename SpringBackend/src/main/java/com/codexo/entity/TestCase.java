@@ -5,7 +5,12 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "test_cases")
+@Table(
+    name = "test_cases",
+    indexes = {
+        @Index(name = "idx_testcases_problem_id", columnList = "problem_id")
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

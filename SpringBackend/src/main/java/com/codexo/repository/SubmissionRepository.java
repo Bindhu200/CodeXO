@@ -26,7 +26,6 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
 
     List<Submission> findByProblemId(Long problemId);
 
-    // NEW METHOD ADDED FOR CONTEST LEADERBOARD METRICS
     List<Submission> findByContestIdAndUser_Id(Long contestId, Long userId);
 
     long countByUserIdAndStatus(Long userId, SubmissionStatus status);
@@ -47,6 +46,23 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     @Modifying
     @Query("DELETE FROM Submission s WHERE s.user.id = :userId")
     void deleteByUserId(@Param("userId") Long userId);
+    
+    @Query("""
+            SELECT s.problem.id, 
+                   COUNT(s), 
+                   SUM(CASE WHEN s.status = com.codexo.enums.SubmissionStatus.ACCEPTED THEN 1 ELSE 0 END)
+            FROM Submission s
+            WHERE s.problem IS NOT NULL
+            GROUP BY s.problem.id
+            """)
+    List<Object[]> getGlobalProblemStats();
+
+    @Query("""
+            SELECT s.problem.id, s.status
+            FROM Submission s
+            WHERE s.user.id = :userId AND s.problem IS NOT NULL
+            """)
+    List<Object[]> getUserProblemStatuses(@Param("userId") Long userId);
 
     @Query(
             value = """

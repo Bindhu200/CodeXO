@@ -57,14 +57,16 @@ public class AuthServiceImpl implements AuthService {
         user.setUsername(request.getUsername());
         user.setEmail(request.getEmail());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRole(request.getRole() != null ? request.getRole() : Role.USER);
+        
+        user.setRole(Role.USER);
         user.setActive(true);
         user.setCreatedAt(LocalDateTime.now());
         user.setUpdatedAt(LocalDateTime.now());
 
         User savedUser = userRepository.save(user);
         
-        String token = jwtUtil.generateToken(savedUser.getEmail());
+        Long version = savedUser.getTokenVersion() != null ? savedUser.getTokenVersion() : 0L;
+        String token = jwtUtil.generateToken(savedUser.getEmail(), version);
 
         return new AuthResponse(token, mapToDto(savedUser));
     }
@@ -82,7 +84,8 @@ public class AuthServiceImpl implements AuthService {
             throw new InvalidCredentialsException("Your account is inactive");
         }
 
-        String token = jwtUtil.generateToken(user.getEmail());
+        Long version = user.getTokenVersion() != null ? user.getTokenVersion() : 0L;
+        String token = jwtUtil.generateToken(user.getEmail(), version);
 
         return new AuthResponse(token, mapToDto(user));
     }
@@ -130,7 +133,9 @@ public class AuthServiceImpl implements AuthService {
                 throw new InvalidCredentialsException("Your account is inactive");
             }
 
-            String token = jwtUtil.generateToken(user.getEmail());
+            Long version = user.getTokenVersion() != null ? user.getTokenVersion() : 0L;
+            String token = jwtUtil.generateToken(user.getEmail(), version);
+            
             return new AuthResponse(token, mapToDto(user));
 
         } catch (Exception e) {

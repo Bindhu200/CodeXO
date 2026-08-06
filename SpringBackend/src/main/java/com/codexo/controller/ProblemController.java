@@ -7,7 +7,6 @@ import com.codexo.repository.ProblemRepository;
 import com.codexo.repository.SubmissionRepository;
 import com.codexo.service.UserService;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -28,55 +27,6 @@ public class ProblemController {
         this.problemRepository = problemRepository;
         this.submissionRepository = submissionRepository;
         this.userService = userService;
-    }
-
-    @PostMapping("/admin/create")
-    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
-    public ResponseEntity<Problem> createProblemAdmin(@RequestBody Problem problem) {
-        Problem saved = problemRepository.save(problem);
-        return ResponseEntity.ok(saved);
-    }
-
-    @PutMapping("/admin/update/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
-    public ResponseEntity<Problem> updateProblemAdmin(@PathVariable Long id, @RequestBody Problem updatedData) {
-        Optional<Problem> problemOptional = problemRepository.findById(id);
-        if (problemOptional.isEmpty()) {
-            return ResponseEntity.notFound().build();
-        }
-
-        Problem problem = problemOptional.get();
-        problem.setTitle(updatedData.getTitle());
-        problem.setDescription(updatedData.getDescription());
-        problem.setDifficulty(updatedData.getDifficulty());
-        problem.setTopic(updatedData.getTopic());
-        problem.setStarterCodeJava(updatedData.getStarterCodeJava());
-        problem.setStarterCodeCpp(updatedData.getStarterCodeCpp());
-        problem.setStarterCodePython(updatedData.getStarterCodePython());
-        problem.setStarterCodeJavaScript(updatedData.getStarterCodeJavaScript());
-        problem.setTimeLimit(updatedData.getTimeLimit());
-        problem.setMemoryLimit(updatedData.getMemoryLimit());
-        problem.setConstraints(updatedData.getConstraints());
-        problem.setInputFormat(updatedData.getInputFormat());
-        problem.setOutputFormat(updatedData.getOutputFormat());
-        problem.setEditorial(updatedData.getEditorial());
-        problem.setHint(updatedData.getHint());
-        problem.setSampleInput(updatedData.getSampleInput());
-        problem.setSampleOutput(updatedData.getSampleOutput());
-
-        Problem saved = problemRepository.save(problem);
-        return ResponseEntity.ok(saved);
-    }
-
-    @DeleteMapping("/admin/delete/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
-    @Transactional
-    public ResponseEntity<Void> deleteProblemAdmin(@PathVariable Long id) {
-        if (!problemRepository.existsById(id)) {
-            return ResponseEntity.notFound().build();
-        }
-        problemRepository.deleteById(id);
-        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")

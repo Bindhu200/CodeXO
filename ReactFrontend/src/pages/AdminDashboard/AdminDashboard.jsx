@@ -323,7 +323,8 @@ function AdminDashboard() {
             } else if (activeTab === "certificates") {
                 const certRes = await API.get("/certificates/admin/all");
                 setCertificates(extractArray(certRes.data));
-                const courseRes = await API.get("/api/courses").catch(() => ({ data: [] }));
+                // FIX: Removed the /api prefix here!
+                const courseRes = await API.get("/courses").catch(() => ({ data: [] }));
                 setCourses(extractArray(courseRes.data));
             } else if (activeTab === "support") {
                 try {
@@ -616,7 +617,8 @@ function AdminDashboard() {
         }
 
         try {
-            await API.post("/api/courses", courseForm);
+            // FIX: Removed the /api prefix here!
+            await API.post("/courses", courseForm);
             setStatusMsg({ type: "success", text: "Certification Course successfully created and published!" });
             setCourseForm({
                 title: "", description: "", skill: "JAVA", isActive: true,

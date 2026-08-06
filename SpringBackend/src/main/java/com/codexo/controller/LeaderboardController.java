@@ -17,8 +17,7 @@ public class LeaderboardController {
     }
 
     @GetMapping
-    public ResponseEntity<List<LeaderboardEntryDto>> getGlobalLeaderboard(
-            @RequestParam(required = false, defaultValue = "SOLVED") String sortBy) {
+    public ResponseEntity<List<LeaderboardEntryDto>> getGlobalLeaderboard() {
         return ResponseEntity.ok(leaderboardEntryService.getGlobalLeaderboard());
     }
 

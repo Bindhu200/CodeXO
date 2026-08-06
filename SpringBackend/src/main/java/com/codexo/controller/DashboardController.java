@@ -14,7 +14,6 @@ import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/dashboard")
-
 public class DashboardController {
 
     private final SubmissionRepository submissionRepository;

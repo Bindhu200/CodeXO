@@ -62,11 +62,11 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**", "/api/public/**", "/api/certificates/public/**").permitAll()
                 
-                .requestMatchers("/api/testcases/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
-                .requestMatchers("/api/submission-results/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
-                .requestMatchers("/api/support/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
-                .requestMatchers("/api/problems/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
-                .requestMatchers("/api/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                .requestMatchers("/api/testcases/admin/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/submission-results/admin/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/support/admin/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/problems/admin/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
                 
                 .requestMatchers(
                     "/api/dashboard/stats/**", 
@@ -83,7 +83,7 @@ public class SecurityConfig {
                     "/api/chat/**",
                     "/api/courses/**",
                     "/api/leaderboard/**"
-                ).hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "USER", "ADMIN")
+                ).hasAnyAuthority("ROLE_USER", "ROLE_ADMIN")
                 
                 .anyRequest().authenticated()
             );

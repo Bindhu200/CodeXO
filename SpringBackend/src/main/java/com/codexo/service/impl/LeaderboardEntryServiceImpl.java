@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 @Service
 public class LeaderboardEntryServiceImpl implements LeaderboardEntryService {
@@ -48,7 +47,7 @@ public class LeaderboardEntryServiceImpl implements LeaderboardEntryService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<LeaderboardEntryDto> getGlobalLeaderboard() {
+    public List<LeaderboardEntryDto> getGlobalLeaderboard(String sortBy) {
         List<LeaderboardEntry> existingEntries = leaderboardRepository.findAllByOrderByTotalScoreDescProblemsSolvedDesc();
         Set<Long> usersWithEntries = existingEntries.stream()
                 .map(e -> e.getUser().getId())
@@ -82,10 +81,19 @@ public class LeaderboardEntryServiceImpl implements LeaderboardEntryService {
             }
         }
 
-        result.sort((a, b) -> {
-            int scoreCompare = Double.compare(b.getTotalScore(), a.getTotalScore());
-            if (scoreCompare != 0) return scoreCompare;
-            return Integer.compare(b.getProblemsSolved(), a.getProblemsSolved());
+        result.sort(new Comparator<LeaderboardEntryDto>() {
+            @Override
+            public int compare(LeaderboardEntryDto a, LeaderboardEntryDto b) {
+                if ("problemsSolved".equalsIgnoreCase(sortBy)) {
+                    int countCompare = Integer.compare(b.getProblemsSolved(), a.getProblemsSolved());
+                    if (countCompare != 0) return countCompare;
+                    return Double.compare(b.getTotalScore(), a.getTotalScore());
+                } else {
+                    int scoreCompare = Double.compare(b.getTotalScore(), a.getTotalScore());
+                    if (scoreCompare != 0) return scoreCompare;
+                    return Integer.compare(b.getProblemsSolved(), a.getProblemsSolved());
+                }
+            }
         });
 
         for (int i = 0; i < result.size(); i++) {
@@ -98,7 +106,7 @@ public class LeaderboardEntryServiceImpl implements LeaderboardEntryService {
     @Override
     @Transactional(readOnly = true)
     public LeaderboardEntryDto getUserRank(Long userId) {
-        List<LeaderboardEntryDto> leaderboard = getGlobalLeaderboard();
+        List<LeaderboardEntryDto> leaderboard = getGlobalLeaderboard(null);
         
         return leaderboard.stream()
                 .filter(dto -> dto.getUserId().equals(userId))

@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/admin")
-@PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+@PreAuthorize("hasAuthority('ROLE_ADMIN')")
 public class AdminController {
 
     private final ProblemRepository problemRepository;
@@ -80,6 +80,7 @@ public class AdminController {
     }
 
     @PutMapping("/users/{id}/role")
+    @Transactional
     public ResponseEntity<?> changeUserRole(@PathVariable Long id, @RequestParam Role role) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
@@ -111,17 +112,17 @@ public class AdminController {
     }
 
     @PostMapping("/users/{id}/verify-host")
+    @Transactional
     public ResponseEntity<?> verifyHostAccount(@PathVariable Long id, @RequestParam boolean approve) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
         
         user.setHostVerified(approve);
-        if (!approve) {
-            user.setOrganizationDetails(null); 
-        }
+        
+        
         userRepository.save(user);
         
-        return ResponseEntity.ok(approve ? "User verified as host." : "Host request rejected and cleared.");
+        return ResponseEntity.ok(approve ? "Host privileges granted." : "Host access removed.");
     }
 
     @PutMapping("/users/{id}")

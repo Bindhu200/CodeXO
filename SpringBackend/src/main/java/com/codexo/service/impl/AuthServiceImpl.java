@@ -9,6 +9,7 @@ import com.codexo.exception.ResourceNotFoundException;
 import com.codexo.repository.UserRepository;
 import com.codexo.security.JwtUtil;
 import com.codexo.service.AuthService;
+import com.codexo.service.JoiningEmailService; 
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
@@ -31,15 +32,17 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final JavaMailSender mailSender;
+    private final JoiningEmailService joiningEmailService; // Added
 
     @Value("${google.client.id:YOUR_GOOGLE_CLIENT_ID}")
     private String googleClientId;
 
-    public AuthServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtil jwtUtil, JavaMailSender mailSender) {
+    public AuthServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtil jwtUtil, JavaMailSender mailSender, JoiningEmailService joiningEmailService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.mailSender = mailSender;
+        this.joiningEmailService = joiningEmailService; // Initialized
     }
 
     @Override
@@ -64,6 +67,8 @@ public class AuthServiceImpl implements AuthService {
         user.setUpdatedAt(LocalDateTime.now());
 
         User savedUser = userRepository.save(user);
+        
+        joiningEmailService.sendWelcomeKit(savedUser.getEmail(), savedUser.getFullName());
         
         Long version = savedUser.getTokenVersion() != null ? savedUser.getTokenVersion() : 0L;
         String token = jwtUtil.generateToken(savedUser.getEmail(), version);
@@ -107,6 +112,8 @@ public class AuthServiceImpl implements AuthService {
             String name = (String) payload.get("name");
             String googleSub = payload.getSubject();
 
+            boolean isNewUser = !userRepository.existsByEmail(email);
+
             User user = userRepository.findByEmail(email).orElseGet(() -> {
                 User newUser = new User();
                 newUser.setEmail(email);
@@ -131,6 +138,10 @@ public class AuthServiceImpl implements AuthService {
 
             if (!user.isActive()) {
                 throw new InvalidCredentialsException("Your account is inactive");
+            }
+
+            if (isNewUser) {
+                joiningEmailService.sendWelcomeKit(user.getEmail(), user.getFullName());
             }
 
             Long version = user.getTokenVersion() != null ? user.getTokenVersion() : 0L;

@@ -73,8 +73,15 @@ function Register() {
     const handleGoogleSuccess = async (credentialResponse) => {
         try {
             const res = await googleLoginUser(credentialResponse.credential);
-            if (res.data && res.data.token) {
-                login(res.data.token, res.data.user);
+            if (res.data?.user) {
+                // FIXED: Extract the token correctly and store it in localStorage
+                const token = res.data.token || res.data.accessToken || res.data.jwt || res.data.user.token;
+                if (token) {
+                    localStorage.setItem("token", token);
+                }
+
+                login(res.data.user);
+                
                 triggerToast("Account signed in via Google!", "success");
                 const role = res.data.user?.role;
                 setTimeout(() => {
@@ -101,7 +108,6 @@ function Register() {
             />
 
             <div className="hq-register-container">
-                {/* LEFT HERO PANEL */}
                 <div className="hq-register-hero-panel">
                     <div className="hero-grid-pattern"></div>
                     <div className="hero-glow-blob"></div>
@@ -143,7 +149,6 @@ function Register() {
                     </div>
                 </div>
 
-                {/* RIGHT FORM PANEL */}
                 <div className="hq-register-form-panel">
                     <div className="hq-register-card animate-view-entry">
                         <div className="form-header-clean">

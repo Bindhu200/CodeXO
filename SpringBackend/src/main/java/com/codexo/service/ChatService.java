@@ -29,11 +29,10 @@ public class ChatService {
     private final SubmissionRepository submissionRepository;
     private final RestTemplate restTemplate;
 
-    // Fixed model names to current stable Gemini 1.5 versions
     private static final String[] MODEL_FALLBACK_CHAIN = {
-            "gemini-1.5-flash",
-            "gemini-1.5-flash-8b",
-            "gemini-1.5-pro"
+            "gemini-3.5-flash",
+            "gemini-3.1-flash-lite",
+            "gemini-3.1-pro-preview" 
     };
 
     public ChatService(UserRepository userRepository, SubmissionRepository submissionRepository) {
@@ -91,7 +90,7 @@ public class ChatService {
             if (result != null) {
                 return result; 
             }
-            log.warn("Model {} failed/overloaded, falling back to next model.", model);
+            log.warn("Model {} failed/overloaded/not-found, falling back to next model.", model);
         }
         return "⚠️ AI Assistant is currently experiencing high demand. Please try again in a minute.";
     }
@@ -154,7 +153,12 @@ public class ChatService {
 
             } catch (HttpClientErrorException e) {
                 log.error("HTTP 4xx Error from Gemini API: {}", e.getResponseBodyAsString(), e);
-                return "⚠️ AI service configuration or quota issue. Please check API keys.";
+                
+                if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
+                    return null;
+                }
+                
+                return isLastModel ? "⚠️ AI service configuration or quota issue. Please check API keys." : null;
             } catch (Exception e) {
                 log.error("Unexpected error parsing Gemini API response", e);
                 return isLastModel ? "⚠️ An unexpected error occurred while contacting the AI." : null;

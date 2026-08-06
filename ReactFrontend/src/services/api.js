@@ -20,11 +20,10 @@ API.interceptors.request.use(
           const userObj = JSON.parse(userStr);
           token = userObj.token || userObj.jwt || userObj.accessToken || userObj.data?.token;
         } catch (e) {
-
+          // Silent fallback
         }
       }
     }
-
 
     if (token && token !== "undefined" && token !== "null") {
       config.headers.Authorization = `Bearer ${token}`;
@@ -114,5 +113,19 @@ export const fetchActiveCourses = () => API.get("/courses");
 export const fetchCourseById = (id) => API.get(`/courses/${id}`);
 export const submitCourseQuiz = (courseId, userAnswersMap) => 
   API.post(`/courses/${courseId}/submit`, userAnswersMap);
+
+
+export const resolveAssetUrl = (path) => {
+  if (!path) return "";
+  if (path.startsWith("http")) return path; 
+
+  const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
+  
+  const serverOrigin = apiBase.replace(/\/api\/?$/, "");
+  
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  
+  return `${serverOrigin}${normalizedPath}`;
+};
 
 export default API;

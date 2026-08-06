@@ -46,7 +46,6 @@ public class User {
     @Column(nullable = false)
     private boolean isActive = true;
 
-    // --- NEW FIELDS FOR PROFILES & HOST VERIFICATION ---
     @Column(name = "profile_pic")
     private String profilePic; 
     
@@ -56,7 +55,6 @@ public class User {
     
     @Column(name = "organization_details", length = 1000)
     private String organizationDetails;
-    // ---------------------------------------------------
 
     @Builder.Default
     @Column(nullable = false)
@@ -101,18 +99,18 @@ public class User {
     private LocalDateTime updatedAt;
 
     @Builder.Default
-    @OneToMany(mappedBy = "user", cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH}, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<Submission> submissions = new ArrayList<>();
 
     @Builder.Default
-    @OneToMany(mappedBy = "user", cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH}, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<Certificate> certificates = new ArrayList<>();
 
-    @OneToOne(mappedBy = "user", cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH}, fetch = FetchType.LAZY)
+    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private LeaderboardEntry leaderboardEntry;
 
     @Builder.Default
-    @OneToMany(mappedBy = "user", cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH}, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<SupportTicket> supportTickets = new ArrayList<>();
 
     @PrePersist

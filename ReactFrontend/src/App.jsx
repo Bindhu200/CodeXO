@@ -1,7 +1,8 @@
-import React, { Suspense, lazy } from "react";
-import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams, Link } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import LoadingSpinner from "./components/Spinner/Spinner";
+import { verifyCertificate } from "./services/api";
 
 const Landing = lazy(() => import("./pages/Landing/Landing"));
 const Login = lazy(() => import("./pages/Login/Login"));
@@ -44,6 +45,60 @@ function RootRoute() {
   );
 }
 
+function PublicCertificateVerify() {
+  const { hash } = useParams();
+  const [certData, setCertData] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchCert = async () => {
+      try {
+        const response = await verifyCertificate(hash);
+        setCertData(response.data);
+      } catch (err) {
+        setError("Invalid or expired certificate.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchCert();
+  }, [hash]);
+
+  if (loading) return <LoadingSpinner message="Verifying certificate..." />;
+
+  return (
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', backgroundColor: '#0f172a', color: '#f8fafc', flexDirection: 'column' }}>
+      {error ? (
+        <div style={{ padding: '2rem', background: '#1e293b', borderRadius: '8px', border: '1px solid #ef4444' }}>
+          <h2>❌ Verification Failed</h2>
+          <p>{error}</p>
+        </div>
+      ) : (
+        <div style={{ padding: '2rem', background: '#1e293b', borderRadius: '8px', border: '1px solid #22c55e', textAlign: 'center' }}>
+          <h2>✅ Certificate Verified</h2>
+          <p><strong>Recipient:</strong> {certData?.issuedTo}</p>
+          <p><strong>Course/Contest:</strong> {certData?.title}</p>
+          <p><strong>Issued on:</strong> {new Date(certData?.issueDate).toLocaleDateString()}</p>
+        </div>
+      )}
+      <Link to="/" style={{ marginTop: '2rem', color: '#38bdf8', textDecoration: 'none' }}>Return Home</Link>
+    </div>
+  );
+}
+
+function NotFound() {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', backgroundColor: '#0f172a', color: '#f8fafc', flexDirection: 'column' }}>
+      <h1 style={{ fontSize: '4rem', margin: '0' }}>404</h1>
+      <p style={{ fontSize: '1.2rem', marginBottom: '2rem' }}>The page you are looking for doesn't exist.</p>
+      <Link to="/" style={{ padding: '0.75rem 1.5rem', backgroundColor: '#3b82f6', color: 'white', borderRadius: '4px', textDecoration: 'none' }}>
+        Return to Safety
+      </Link>
+    </div>
+  );
+}
+
 function AppRoutes() {
   return (
     <Suspense fallback={<LoadingSpinner />}>
@@ -56,7 +111,10 @@ function AppRoutes() {
         <Route path="/contest/:id/lobby" element={<ProtectedRoute><ContestLobby /></ProtectedRoute>} />
         <Route path="/contest/:id/workspace" element={<ProtectedRoute><ContestWorkspace /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminDashboard /></ProtectedRoute>} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        
+        <Route path="/certificate/verify/:hash" element={<PublicCertificateVerify />} />
+        
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>
   );

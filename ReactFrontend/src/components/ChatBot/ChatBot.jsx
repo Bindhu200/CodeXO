@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { MessageSquare, X, Send, Sparkles, RotateCcw } from "lucide-react";
-import { askChatBot } from "../../services/api"; // Updated import
+import { askChatBot } from "../../services/api";
 import "./ChatBot.css";
 
 export default function ChatBot() {
@@ -13,7 +13,6 @@ export default function ChatBot() {
   
   const messagesEndRef = useRef(null);
 
-  // Auto-scroll to the newest message
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
@@ -26,13 +25,11 @@ export default function ChatBot() {
     if (!input.trim()) return;
 
     const userText = input.trim();
-    // Add user message to UI
     setMessages((prev) => [...prev, { role: "user", text: userText }]);
     setInput("");
     setIsLoading(true);
 
     try {
-      // Use the new centralized API function
       const response = await askChatBot(userText);
       
       setMessages((prev) => [
@@ -51,7 +48,8 @@ export default function ChatBot() {
   };
 
   const handleKeyPress = (e) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault(); 
       handleSend();
     }
   };
@@ -64,7 +62,6 @@ export default function ChatBot() {
 
   return (
     <div className="chat-bot-wrapper">
-      {/* Floating Toggle Button */}
       <button
         type="button"
         className={`chat-bot-toggle ${isOpen ? "active" : ""}`}
@@ -74,10 +71,9 @@ export default function ChatBot() {
         {isOpen ? <X size={22} /> : <Sparkles size={22} />}
       </button>
 
-      {/* Floating Chat Box Window */}
       {isOpen && (
         <div className="chat-bot-window animate-scale-in">
-          {/* Header */}
+
           <div className="chat-bot-header">
             <div className="chat-bot-header-info">
               <div className="chat-bot-avatar">
@@ -109,7 +105,6 @@ export default function ChatBot() {
             </div>
           </div>
 
-          {/* Messages Area */}
           <div className="chat-bot-body custom-scroll">
             {messages.map((msg, index) => (
               <div 
@@ -117,7 +112,7 @@ export default function ChatBot() {
                 className={`chat-bot-msg-wrapper ${msg.role === 'user' ? 'user' : 'bot'}`}
               >
                 <div className="chat-bot-msg animate-fade-in">
-                  <p>{msg.text}</p>
+                  <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{msg.text}</p>
                 </div>
               </div>
             ))}
@@ -132,21 +127,27 @@ export default function ChatBot() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Input Area (Footer) */}
-          <div className="chat-bot-footer">
-            <input
-              type="text"
-              className="chat-bot-input"
-              placeholder="Ask anything about CodeXO..."
+          <div className="chat-bot-footer" style={{ alignItems: 'flex-end' }}>
+            <textarea
+              className="chat-bot-input custom-scroll"
+              placeholder="Ask anything ..."
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyPress}
               disabled={isLoading}
+              rows={1}
+              style={{
+                resize: 'none',
+                maxHeight: '100px',
+                minHeight: '40px',
+                paddingTop: '10px'
+              }}
             />
             <button 
               className="chat-bot-send-btn" 
               onClick={handleSend}
               disabled={!input.trim() || isLoading}
+              style={{ marginBottom: '4px' }}
             >
               <Send size={16} />
             </button>

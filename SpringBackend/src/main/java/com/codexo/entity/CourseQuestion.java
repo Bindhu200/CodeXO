@@ -3,6 +3,9 @@ package com.codexo.entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
+
 import java.util.List;
 
 @Entity
@@ -26,12 +29,12 @@ public class CourseQuestion {
     @Column(length = 1000, nullable = false)
     private String questionText;
 
-    // Stores options natively in a separate linking table
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "course_question_options", joinColumns = @JoinColumn(name = "question_id"))
     @Column(name = "option_text", nullable = false)
+    @Fetch(FetchMode.SUBSELECT)
     private List<String> options;
 
     @Column(nullable = false)
-    private Integer correctOptionIndex; // 0-based index targeting the correct option in the list
+    private Integer correctOptionIndex; 
 }

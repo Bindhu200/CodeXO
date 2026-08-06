@@ -8,5 +8,7 @@ public interface CourseService {
     List<Course> getActiveCourses();
     Course getCourseById(Long id);
     Course createCourse(Course course);
+    Course updateCourse(Long id, Course updatedCourse); // <-- ADDED
+    void deleteCourse(Long id);                         // <-- ADDED
     boolean evaluateQuiz(Long courseId, String username, Map<Long, Integer> userAnswers);
 }

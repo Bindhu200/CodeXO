@@ -937,7 +937,6 @@ svg { flex-shrink: 0; } /* Prevents icons from squishing */
   #printable-certificate { position: absolute; left: 0; top: 0; width: 100%; border: none; }
   .admin-modal-backdrop { background: none; padding: 0; position: static; }
   .admin-modal-card { box-shadow: none; padding: 0; max-height: none; }
-  .hq-alert-dismiss, .hq-form-footer-action { display: none !important; }
 }
 
 /* ========================================================================== */
@@ -978,16 +977,10 @@ svg { flex-shrink: 0; } /* Prevents icons from squishing */
 .card-wide-empty { grid-column: 1 / -1; }
 
 .hq-skeleton-wrap { display: flex; flex-direction: column; }
-.hq-skeleton-block { display: inline-block; height: 13px; border-radius: 4px; background: linear-gradient(90deg, #f4f4f5 25%, #ececee 37%, #f4f4f5 63%); background-size: 400% 100%; animation: skeletonShimmer 1.4s ease infinite; }
-
-.hq-alert { padding: 12px 16px; border-radius: 8px; font-size: 13.5px; font-weight: 700; margin-bottom: 20px; gap: 8px; position: relative; animation: toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards; display: flex; align-items: center; opacity: 0;}
-.hq-alert.alert-success { background-color: rgba(22, 163, 74, 0.04); color: #16a34a; border: 1px solid rgba(22, 163, 74, 0.1); }
-.hq-alert.alert-error { background-color: rgba(220, 38, 38, 0.04); color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.1); }
-.hq-alert-dismiss { margin-left: auto; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; border: none; background: transparent; color: inherit; opacity: 0.6; cursor: pointer; transition: 0.15s; outline: none; }
-.hq-alert-dismiss:hover, .hq-alert-dismiss:focus-visible { opacity: 1; background: rgba(0,0,0,0.05); }
+.hq-skeleton-block { display: inline-block; height: 13px; border-radius: 4px; background: linear-gradient(90deg, #f4f4f5 25%, #ececee 37%, #f4f4f5 63%); background-size: 400% 100%; animation: skeletonShimmer 1.4s ease infinite; }s
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in, .animate-view-entry, .row-animate-in, .pulseRed, .spinning, .hq-alert, .flame-animated, .micro-spinner { animation: none !important; opacity: 1 !important; }
+  .animate-fade-in, .animate-view-entry, .row-animate-in, .pulseRed, .spinning, .flame-animated, .micro-spinner { animation: none !important; opacity: 1 !important; }
   * { transition-duration: 0.01ms !important; }
 }
 

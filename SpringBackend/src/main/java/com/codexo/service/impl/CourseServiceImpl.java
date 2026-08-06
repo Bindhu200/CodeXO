@@ -19,7 +19,7 @@ public class CourseServiceImpl implements CourseService {
 
     private final CourseRepository courseRepository;
     private final UserRepository userRepository;
-    private final CertificateService certificateService; // Injected the Certificate Service
+    private final CertificateService certificateService;
 
     public CourseServiceImpl(CourseRepository courseRepository, UserRepository userRepository, CertificateService certificateService) {
         this.courseRepository = courseRepository;
@@ -28,11 +28,13 @@ public class CourseServiceImpl implements CourseService {
     }
 
     @Override
+    @Transactional(readOnly = true) 
     public List<Course> getActiveCourses() {
         return courseRepository.findByIsActiveTrue();
     }
 
     @Override
+    @Transactional(readOnly = true) 
     public Course getCourseById(Long id) {
         return courseRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
@@ -73,14 +75,41 @@ public class CourseServiceImpl implements CourseService {
 
         if (passed) {
             try {
-                // Auto-issue the certificate if they pass
                 certificateService.issueCourseCertificate(user.getId(), course.getTitle());
             } catch (IllegalStateException e) {
-                // User already has this certificate from a previous attempt.
-                // We swallow this exception so the API still returns 'passed: true' gracefully.
             }
         }
 
         return passed;
+    }
+    
+    @Override
+    @Transactional
+    public Course updateCourse(Long id, Course updatedCourse) {
+        Course existingCourse = getCourseById(id);
+
+        existingCourse.setTitle(updatedCourse.getTitle());
+        existingCourse.setDescription(updatedCourse.getDescription());
+        existingCourse.setSkill(updatedCourse.getSkill());
+        existingCourse.setActive(updatedCourse.isActive());
+
+        existingCourse.getQuestions().clear();
+        if (updatedCourse.getQuestions() != null) {
+            for (CourseQuestion q : updatedCourse.getQuestions()) {
+                q.setCourse(existingCourse);
+                existingCourse.getQuestions().add(q);
+            }
+        }
+
+        return courseRepository.save(existingCourse);
+    }
+
+    @Override
+    @Transactional
+    public void deleteCourse(Long id) {
+        if (!courseRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Course not found with id: " + id);
+        }
+        courseRepository.deleteById(id);
     }
 }

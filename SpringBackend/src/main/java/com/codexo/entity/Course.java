@@ -2,6 +2,9 @@ package com.codexo.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,14 +29,15 @@ public class Course {
     private String description;
 
     @Column(nullable = false)
-    private String skill; // e.g., "JAVA", "PYTHON", "REACT"
+    private String skill; 
 
     @Builder.Default
     @Column(nullable = false)
     private boolean isActive = true;
 
     @Builder.Default
-    @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
+    @Fetch(FetchMode.SUBSELECT)
     private List<CourseQuestion> questions = new ArrayList<>();
 
     @Column(name = "created_at")

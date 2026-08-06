@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import API from "../../services/api";
 import "./AdminDashboard.css";
 import "../Dashboard/Dashboard.css";
+import Toast from "../../components/Toast/Toast";
 import { useAuth } from "../../context/AuthContext";
 import {
     Edit3, Trash2, UserX, BarChart3, PlusCircle, FolderCode, Users, LogOut,
@@ -71,12 +72,10 @@ function downloadCSV(filename, headers, rows) {
     URL.revokeObjectURL(url);
 }
 
-// Icon helper component for SVG PieChart mapping.
 const PieChartIcon = ({ size, className }) => (
     <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
 );
 
-// Helper to reliably extract arrays from varied API wrappers
 const extractArray = (data) => {
     if (Array.isArray(data)) return data;
     if (data && Array.isArray(data.content)) return data.content;
@@ -114,6 +113,9 @@ function AdminDashboard() {
         questions: [{ questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
     });
     const [creatingCourse, setCreatingCourse] = useState(false);
+    const [editingCourseId, setEditingCourseId] = useState(null);
+	const [isDeleteCourseModalOpen, setIsDeleteCourseModalOpen] = useState(false);
+	const [courseToDelete, setCourseToDelete] = useState(null);
 
     const [isUserModalOpen, setIsUserModalOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState({
@@ -241,12 +243,6 @@ function AdminDashboard() {
         setDifficultyFilter("ALL");
         setTicketFilter("ALL");
     }, [activeTab]);
-
-    useEffect(() => {
-        if (!statusMsg.text) return;
-        const timer = setTimeout(() => setStatusMsg({ type: "", text: "" }), 5000);
-        return () => clearTimeout(timer);
-    }, [statusMsg]);
 
     useEffect(() => {
         const handleEscape = (e) => {
@@ -617,9 +613,15 @@ function AdminDashboard() {
         }
 
         try {
-            // FIX: Removed the /api prefix here!
-            await API.post("/courses", courseForm);
-            setStatusMsg({ type: "success", text: "Certification Course successfully created and published!" });
+            if (editingCourseId) {
+                await API.put(`/courses/${editingCourseId}`, courseForm);
+                setStatusMsg({ type: "success", text: "Certification Course updated successfully!" });
+            } else {
+                await API.post("/courses", courseForm);
+                setStatusMsg({ type: "success", text: "Certification Course successfully created and published!" });
+            }
+
+            setEditingCourseId(null);
             setCourseForm({
                 title: "", description: "", skill: "JAVA", isActive: true,
                 questions: [{ questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
@@ -627,9 +629,41 @@ function AdminDashboard() {
             setCertSubTab("COURSES");
             fetchTabSpecificData();
         } catch (err) {
-            setStatusMsg({ type: "error", text: err.response?.data?.message || "Failed to publish course." });
+            setStatusMsg({ type: "error", text: err.response?.data?.message || "Failed to save course." });
         } finally {
             setCreatingCourse(false);
+        }
+    };
+    
+    const handleEditCourse = (course) => {
+        setEditingCourseId(course.id);
+        setCourseForm({
+            title: course.title || "",
+            description: course.description || "",
+            skill: course.skill || "JAVA",
+            isActive: course.isActive ?? true,
+            questions: course.questions?.length > 0 
+                ? course.questions.map(q => ({
+                    questionText: q.questionText,
+                    options: [...q.options],
+                    correctOptionIndex: q.correctOptionIndex
+                }))
+                : [{ questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
+        });
+        setCertSubTab("CREATE_COURSE");
+    };
+
+    const confirmDeleteCourse = async () => {
+        if (!courseToDelete) return;
+        try {
+            await API.delete(`/courses/${courseToDelete}`);
+            setStatusMsg({ type: "success", text: "Course deleted successfully." });
+            fetchTabSpecificData();
+        } catch (err) {
+            setStatusMsg({ type: "error", text: "Failed to delete course." });
+        } finally {
+            setIsDeleteCourseModalOpen(false);
+            setCourseToDelete(null);
         }
     };
 
@@ -1180,15 +1214,12 @@ function AdminDashboard() {
             </aside>
 
             <main className="hq-stage custom-scroll">
-                {statusMsg.text && (
-                    <div className={`hq-alert alert-${statusMsg.type} flex-cell-center`}>
-                        {statusMsg.type === "success" ? <CheckCircle2 size={15} className="inline-spacer" /> : <ShieldAlert size={15} className="inline-spacer" />}
-                        <span>{statusMsg.text}</span>
-                        <button type="button" className="hq-alert-dismiss" onClick={() => setStatusMsg({ type: "", text: "" })}>
-                            <X size={13} />
-                        </button>
-                    </div>
-                )}
+                <Toast 
+                    message={statusMsg.text} 
+                    type={statusMsg.type} 
+                    show={!!statusMsg.text} 
+                    onClose={() => setStatusMsg({ type: "", text: "" })} 
+                />
 
                 {/* TAB: METRICS / ADVANCED OVERVIEW */}
                 {activeTab === "metrics" && (
@@ -2545,6 +2576,27 @@ function AdminDashboard() {
                                                     <div className="meta-info-row font-bold"><BookOpen size={13} /> <span>{course.questions?.length || 0} Questions</span></div>
                                                     <div className="meta-info-row font-bold"><Award size={13} /> <span>Requires 70% to pass</span></div>
                                                 </div>
+
+                                                {/* ADMIN ACTIONS: Edit and Delete */}
+                                                <div className="contest-card-footer" style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #e4e4e7' }}>
+                                                    <div className="flex-cell-center gap-2">
+                                                        <button 
+                                                            type="button" 
+                                                            className="playground-icon-btn font-bold edit-tint" 
+                                                            onClick={() => handleEditCourse(course)}
+                                                        >
+                                                            <Edit3 size={13} /> Edit Course
+                                                        </button>
+                                                        <button 
+                                                            type="button" 
+                                                            className="playground-icon-btn font-bold delete-tint" 
+                                                            onClick={() => { setCourseToDelete(course.id); setIsDeleteCourseModalOpen(true); }}
+                                                        >
+                                                            <Trash2 size={13} /> Delete
+                                                        </button>
+                                                    </div>
+                                                </div>
+
                                             </div>
                                         ))}
                                     </div>
@@ -3762,6 +3814,36 @@ function AdminDashboard() {
                                 <button type="button" onClick={() => setIsBulkDeleteTicketModalOpen(false)} className="hq-discard-btn font-bold">Cancel</button>
                                 <button type="button" className="hq-submit-btn font-bold" disabled={bulkDeleting} onClick={confirmBulkDeleteTickets}>
                                     {bulkDeleting ? "Deleting..." : `Delete ${selectedTicketIds.size} Ticket(s)`}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+            
+            {/* Delete Course Modal */}
+            {isDeleteCourseModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsDeleteCourseModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <Trash2 size={15} />
+                                <h3>Delete Certification Course</h3>
+                            </div>
+                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteCourseModalOpen(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <div className="settings-frame-body">
+                            <p style={{ fontSize: '13.5px', color: '#52525b', marginBottom: '24px', lineHeight: '1.6' }}>
+                                Are you sure you want to permanently delete this course? All associated questions and options will be erased. This action cannot be undone.
+                            </p>
+                            <div className="hq-form-footer-action">
+                                <button type="button" onClick={() => setIsDeleteCourseModalOpen(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="button" className="hq-submit-btn font-bold" onClick={confirmDeleteCourse}>
+                                    Delete Course
                                 </button>
                             </div>
                         </div>

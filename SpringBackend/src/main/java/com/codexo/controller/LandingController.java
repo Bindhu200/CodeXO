@@ -11,6 +11,7 @@ import com.codexo.repository.UserRepository;
 import com.codexo.service.ProblemService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -45,6 +46,7 @@ public class LandingController {
     }
 
     @GetMapping("/leaderboard")
+    @Transactional(readOnly = true)
     public ResponseEntity<List<LeaderboardEntryDto>> getPublicLeaderboard() {
         List<LeaderboardEntry> entries = leaderboardEntryRepository.findAllByOrderByTotalScoreDescProblemsSolvedDesc();
         
@@ -54,7 +56,6 @@ public class LandingController {
                     dto.setId(entry.getId());
                     dto.setUsername(entry.getUser() != null ? entry.getUser().getUsername() : "Anonymous");
                     
-                    // Try setTotalScore if LeaderboardEntryDto uses totalScore; otherwise cast score
                     dto.setTotalScore(entry.getTotalScore());
                     dto.setProblemsSolved(entry.getProblemsSolved());
                     return dto;

@@ -12,6 +12,7 @@ import org.springframework.http.*;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.HashMap;
@@ -32,9 +33,9 @@ public class ChatService {
     private final RestTemplate restTemplate;
 
     private static final String[] MODEL_FALLBACK_CHAIN = {
+            "gemini-3.6-flash",
             "gemini-3.5-flash",
-            "gemini-3.1-flash-lite",
-            "gemini-3.1-pro-preview" 
+            "gemini-3.1-flash-lite"
     };
 
     public ChatService(UserRepository userRepository, SubmissionRepository submissionRepository) {
@@ -45,62 +46,75 @@ public class ChatService {
 
     @Async
     public CompletableFuture<String> processChat(String question, String username, boolean isAdmin) {
-        String systemPrompt = "You are the CodeXO AI Assistant. " +
-                "Only answer questions based strictly on the context provided below. " +
-                "If the context does not contain the answer, say 'I do not have access to that data.' " +
-                "Keep answers concise, helpful, and formatted in plain text.\n\n";
+        try {
+            String systemPrompt = "You are the CodeXO AI Assistant. " +
+                    "Only answer questions based strictly on the context provided below. " +
+                    "If the context does not contain the answer, say 'I do not have access to that data.' " +
+                    "Keep answers concise, helpful, and formatted in plain text.\n\n";
 
-        StringBuilder dbContext = new StringBuilder("--- SYSTEM CONTEXT ---\n");
+            StringBuilder dbContext = new StringBuilder("--- SYSTEM CONTEXT ---\n");
 
-        if (isAdmin) {
-            long totalUsers = userRepository.count();
-            long totalSubmissions = submissionRepository.count();
-            dbContext.append("Role: ADMIN\n")
-                     .append("Total Registered Users: ").append(totalUsers).append("\n")
-                     .append("Total Platform Submissions: ").append(totalSubmissions).append("\n")
-                     .append("You have full access to platform statistics.");
-        } else {
-            User user = userRepository.findByUsername(username).orElse(null);
+            if (isAdmin) {
+                long totalUsers = userRepository.count();
+                long totalSubmissions = submissionRepository.count();
+                dbContext.append("Role: ADMIN\n")
+                         .append("Total Registered Users: ").append(totalUsers).append("\n")
+                         .append("Total Platform Submissions: ").append(totalSubmissions).append("\n")
+                         .append("You have full access to platform statistics.");
+            } else {
+                User user = userRepository.findByUsername(username).orElse(null);
 
-            if (user == null) {
-                user = userRepository.findByEmail(username).orElse(null);
+                if (user == null) {
+                    user = userRepository.findByEmail(username).orElse(null);
+                }
+
+                if (user == null) {
+                    return CompletableFuture.completedFuture("⚠️ Security Sync Error: I cannot find your account data. Please log in again to refresh your session.");
+                }
+
+                long solvedCount = submissionRepository.countByUserIdAndStatus(user.getId(), com.codexo.enums.SubmissionStatus.ACCEPTED);
+
+                dbContext.append("Role: USER\n")
+                         .append("User Name: ").append(user.getUsername()).append("\n")
+                         .append("Problems Solved: ").append(solvedCount).append("\n")
+                         .append("You may only discuss this specific user's data and general coding concepts.");
             }
 
-            if (user == null) {
-                return CompletableFuture.completedFuture("⚠️ Security Sync Error: I cannot find your account data. Please click 'Log Out' on the sidebar and log in again to refresh your access token.");
-            }
+            dbContext.append("\n----------------------\n\n");
+            String finalPrompt = systemPrompt + dbContext.toString() + "User Question: " + question;
 
-            long solvedCount = submissionRepository.countByUserIdAndStatus(user.getId(), com.codexo.enums.SubmissionStatus.ACCEPTED);
-
-            dbContext.append("Role: USER\n")
-                     .append("User Name: ").append(user.getUsername()).append("\n")
-                     .append("Problems Solved: ").append(solvedCount).append("\n")
-                     .append("You may only discuss this specific user's data and general coding concepts.");
+            String response = callGeminiApi(finalPrompt);
+            return CompletableFuture.completedFuture(response);
+        } catch (Exception e) {
+            log.error("Safely caught unexpected exception inside processChat async pipeline", e);
+            return CompletableFuture.completedFuture("⚠️ AI Assistant encountered a minor internal processing issue. Your session is safe.");
         }
-
-        dbContext.append("\n----------------------\n\n");
-        String finalPrompt = systemPrompt + dbContext.toString() + "User Question: " + question;
-
-        String response = callGeminiApi(finalPrompt);
-        return CompletableFuture.completedFuture(response);
     }
 
     private String callGeminiApi(String promptText) {
+        if (geminiApiKey == null || geminiApiKey.isBlank()) {
+            return "⚠️ Gemini API key is not configured.";
+        }
+
         for (int i = 0; i < MODEL_FALLBACK_CHAIN.length; i++) {
             String model = MODEL_FALLBACK_CHAIN[i];
             boolean isLastModel = i == MODEL_FALLBACK_CHAIN.length - 1;
-            String result = callGeminiModel(model, promptText, isLastModel);
             
-            if (result != null) {
-                return result; 
+            try {
+                String result = callGeminiModel(model, promptText, isLastModel);
+                if (result != null) {
+                    return result; 
+                }
+            } catch (Exception e) {
+                log.warn("Model {} threw an unhandled exception: {}. Moving to next fallback.", model, e.getMessage());
             }
-            log.warn("Model {} failed/overloaded/not-found, falling back to next model.", model);
         }
-        return "⚠️ AI Assistant is currently experiencing high demand. Please try again in a minute.";
+        return "⚠️ AI Assistant is currently experiencing high demand. Please try again shortly.";
     }
 
     private String callGeminiModel(String model, String promptText, boolean isLastModel) {
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
+        // Appending key as query parameter ensures broad compatibility 
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + geminiApiKey;
 
         Map<String, Object> part = new HashMap<>();
         part.put("text", promptText);
@@ -113,62 +127,52 @@ public class ChatService {
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("x-goog-api-key", geminiApiKey);
+        
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
 
-        int maxAttempts = 3;
-        long backoffMillis = 2000L;
+        int maxAttempts = 2;
+        long backoffMillis = 1500L;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+
+                if (response.getBody() == null) {
+                    return null;
+                }
 
                 ObjectMapper mapper = new ObjectMapper();
                 JsonNode root = mapper.readTree(response.getBody());
 
                 JsonNode candidates = root.path("candidates");
                 if (!candidates.isArray() || candidates.isEmpty()) {
-                    return "⚠️ The AI was unable to generate a response for that prompt.";
+                    return null;
                 }
 
                 return candidates.get(0)
-                           .path("content")
-                           .path("parts").get(0)
-                           .path("text").asText();
+                         .path("content")
+                         .path("parts").get(0)
+                         .path("text").asText();
 
-            } catch (org.springframework.web.client.HttpServerErrorException e) {
-                boolean isLastAttempt = attempt == maxAttempts;
-                boolean isRetryable = e.getStatusCode().value() == 503 || e.getStatusCode().value() == 500;
-
-                if (!isRetryable) {
-                    return isLastModel ? "⚠️ AI service is currently unavailable." : null;
+            } catch (HttpServerErrorException e) {
+                log.warn("Gemini server error on model {} (Attempt {}/{}): {}", model, attempt, maxAttempts, e.getStatusCode());
+                if (attempt == maxAttempts) {
+                    return isLastModel ? "⚠️ AI service is temporarily unavailable." : null;
                 }
-
-                if (isLastAttempt) {
-                    return isLastModel ? "⚠️ AI service is currently overloaded. Please try again later." : null;
-                }
-
-                try {
-                    Thread.sleep(backoffMillis);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                }
+                try { Thread.sleep(backoffMillis); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
                 backoffMillis *= 2; 
 
             } catch (HttpClientErrorException e) {
-                log.error("HTTP 4xx Error from Gemini API: {}", e.getResponseBodyAsString(), e);
+                // Safely isolated block: Prevents 4xx errors from bubbling up to security filter chains
+                log.error("Gemini Client Error (4xx) on model {}: Status={}, Response={}", model, e.getStatusCode(), e.getResponseBodyAsString());
+                return isLastModel ? "⚠️ AI Configuration issue or API key restriction encountered. Check server logs." : null;
                 
-                if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
-                    return null;
-                }
-                
-                return isLastModel ? "⚠️ AI service configuration or quota issue. Please check API keys." : null;
             } catch (Exception e) {
-                log.error("Unexpected error parsing Gemini API response", e);
-                return isLastModel ? "⚠️ An unexpected error occurred while contacting the AI." : null;
+                log.error("Unexpected error contacting Gemini API model {}", model, e);
+                return isLastModel ? "⚠️ Failed to fetch response from AI engine." : null;
             }
         }
 
-        return isLastModel ? "⚠️ AI service is currently overloaded. Please try again in a minute." : null;
+        return isLastModel ? "⚠️ AI service request timed out." : null;
     }
 }

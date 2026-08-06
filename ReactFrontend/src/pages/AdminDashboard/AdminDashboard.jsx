@@ -114,8 +114,8 @@ function AdminDashboard() {
     });
     const [creatingCourse, setCreatingCourse] = useState(false);
     const [editingCourseId, setEditingCourseId] = useState(null);
-	const [isDeleteCourseModalOpen, setIsDeleteCourseModalOpen] = useState(false);
-	const [courseToDelete, setCourseToDelete] = useState(null);
+    const [isDeleteCourseModalOpen, setIsDeleteCourseModalOpen] = useState(false);
+    const [courseToDelete, setCourseToDelete] = useState(null);
 
     const [isUserModalOpen, setIsUserModalOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState({
@@ -519,6 +519,7 @@ function AdminDashboard() {
         setActiveCodeTab("starterCodeJava");
     };
 
+    // UI/UX FIX: Included missing properties in the userPayload to prevent state dropping
     const handleUserEditSubmit = async (e) => {
         e.preventDefault();
         setStatusMsg({ type: "", text: "" });
@@ -531,7 +532,10 @@ function AdminDashboard() {
                 preferredLanguage: selectedUser.preferredLanguage, location: selectedUser.location,
                 institution: selectedUser.institution, degree: selectedUser.degree,
                 graduationYear: selectedUser.graduationYear ? parseInt(selectedUser.graduationYear, 10) : null,
-                skills: selectedUser.skills
+                skills: selectedUser.skills,
+                role: selectedUser.role,
+                isHostVerified: selectedUser.isHostVerified,
+                organizationDetails: selectedUser.organizationDetails
             };
 
             await API.put(`/admin/users/${selectedUser.id}`, userPayload);
@@ -556,20 +560,20 @@ function AdminDashboard() {
     };
 
     const handleVerifyHost = async (userId, approve) => {
-    try {
-        await API.post(`/admin/users/${userId}/verify-host?approve=${approve}`);
-        setStatusMsg({ type: "success", text: approve ? "Host privileges granted." : "Host access removed." });
-        
-        // Instant UI sync if modal is open for this user
-        if (selectedUser?.id === userId) {
-            setSelectedUser(prev => ({ ...prev, isHostVerified: approve }));
+        try {
+            await API.post(`/admin/users/${userId}/verify-host?approve=${approve}`);
+            setStatusMsg({ type: "success", text: approve ? "Host privileges granted." : "Host access removed." });
+            
+            // Instant UI sync if modal is open for this user
+            if (selectedUser?.id === userId) {
+                setSelectedUser(prev => ({ ...prev, isHostVerified: approve }));
+            }
+            
+            fetchTabSpecificData();
+        } catch (err) {
+            setStatusMsg({ type: "error", text: "Failed to process host verification request." });
         }
-        
-        fetchTabSpecificData();
-    } catch (err) {
-        setStatusMsg({ type: "error", text: "Failed to process host verification request." });
-    }
-};
+    };
 
     const handleRemoveCourseQuestion = (qIndex) => {
         if (courseForm.questions.length <= 1) return;
@@ -596,6 +600,15 @@ function AdminDashboard() {
         setCourseForm(prev => ({ ...prev, questions: updated }));
     };
 
+    // UI/UX FIX: Removed native alert() calls
+    const handleAddCourseQuestion = () => {
+        setCourseForm(prev => ({
+            ...prev,
+            questions: [...prev.questions, { questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
+        }));
+    };
+
+    // UI/UX FIX: Replaced native alert() fallback strings with clean Toast notifications
     const handleCreateCourseSubmit = async (e) => {
         e.preventDefault();
         setCreatingCourse(true);
@@ -1183,6 +1196,7 @@ function AdminDashboard() {
                             <button 
                                 key={item.id} 
                                 title={item.label}
+                                aria-label={item.label}
                                 className={`hq-nav-btn ${activeTab === item.id ? "active" : ""}`} 
                                 onClick={() => { setActiveTab(item.id); setEditingId(null); setInspectedContest(null); }}
                             >
@@ -1208,7 +1222,7 @@ function AdminDashboard() {
                         </div>
                     </div>
 
-                    <button className="hq-logout-btn flex-cell-center" onClick={logout}>
+                    <button aria-label="Log Out" className="hq-logout-btn flex-cell-center" onClick={logout}>
                         <LogOut size={15} /> <span>Log Out</span>
                     </button>
                 </div>
@@ -1865,7 +1879,7 @@ function AdminDashboard() {
                                         <div className="hq-search-wrapper" style={{ minWidth: '180px', flex: 'none' }}>
                                             <Search size={13} className="search-tint" style={{ top: '8px', left: '10px' }} />
                                             <input type="text" placeholder="Search participant..." value={contestLbSearch} onChange={(e) => setContestLbSearch(e.target.value)} style={{ padding: '6px 28px 6px 30px', fontSize: '12px' }} />
-                                            {contestLbSearch && <button type="button" className="hq-search-clear-btn" style={{ top: '4px' }} onClick={() => setContestLbSearch("")}><X size={12} /></button>}
+                                            {contestLbSearch && <button type="button" aria-label="Clear Search" className="hq-search-clear-btn" style={{ top: '4px' }} onClick={() => setContestLbSearch("")}><X size={12} /></button>}
                                         </div>
                                         <button className="hq-discard-btn micro-btn" onClick={() => {}}><FileText size={13} className="inline-spacer" /> CSV</button>
                                     </div>
@@ -1968,7 +1982,7 @@ function AdminDashboard() {
                                     <div className="hq-search-wrapper">
                                         <Search size={15} className="search-tint" />
                                         <input type="text" placeholder="Search assessments by title or ID..." value={contestSearch} onChange={(e) => setContestSearch(e.target.value)} />
-                                        {contestSearch && <button className="hq-search-clear-btn" onClick={() => setContestSearch("")} type="button"><X size={13} /></button>}
+                                        {contestSearch && <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setContestSearch("")} type="button"><X size={13} /></button>}
                                     </div>
 
                                     <div className="hq-pill-scroll custom-scroll-h mb-0">
@@ -2053,7 +2067,7 @@ function AdminDashboard() {
                                     onChange={(e) => setProblemSearch(e.target.value)}
                                 />
                                 {problemSearch && (
-                                    <button className="hq-search-clear-btn" onClick={() => setProblemSearch("")} type="button">
+                                    <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setProblemSearch("")} type="button">
                                         <X size={13} />
                                     </button>
                                 )}
@@ -2095,6 +2109,7 @@ function AdminDashboard() {
                                 <div className="cell-aligned hq-checkbox-cell">
                                     <input
                                         type="checkbox"
+                                        aria-label="Select All Problems"
                                         checked={sortedProblems.length > 0 && selectedProblemIds.size === sortedProblems.length}
                                         onChange={(e) => {
                                             if (e.target.checked) {
@@ -2135,11 +2150,11 @@ function AdminDashboard() {
                                         return (
                                             <div key={pId} className="hq-table-row layout-grid-admin-manage row-animate-in" style={{ "--row-index": idx }}>
                                                 <div className="cell-aligned hq-checkbox-cell">
-                                                    <input type="checkbox" checked={selectedProblemIds.has(pId)} onChange={() => toggleProblemSelect(pId)} />
+                                                    <input type="checkbox" aria-label={`Select Problem ${pId}`} checked={selectedProblemIds.has(pId)} onChange={() => toggleProblemSelect(pId)} />
                                                 </div>
                                                 <div className="hq-mono-metric text-dim cell-aligned hq-id-cell">
                                                     #{pId}
-                                                    <button type="button" className="hq-copy-btn" title="Copy ID" onClick={() => handleCopyId(pId)}>
+                                                    <button type="button" aria-label="Copy Problem ID" className="hq-copy-btn" title="Copy ID" onClick={() => handleCopyId(pId)}>
                                                         {copiedId === pId ? <Check size={11} /> : <Copy size={11} />}
                                                     </button>
                                                 </div>
@@ -2151,10 +2166,10 @@ function AdminDashboard() {
                                                     <span className={`hq-difficulty-badge diff-${diffLower || "easy"}`}>{problem.difficulty || "EASY"}</span>
                                                 </div>
                                                 <div className="cell-aligned text-right justify-end adm-col-action">
-                                                    <button onClick={() => handleEditClick(problem)} className="hq-action-icon-btn edit-tint" title="Edit Problem">
+                                                    <button aria-label="Edit Problem" onClick={() => handleEditClick(problem)} className="hq-action-icon-btn edit-tint" title="Edit Problem">
                                                         <Edit3 size={14} />
                                                     </button>
-                                                    <button onClick={() => handleDeleteProblem(pId)} className="hq-action-icon-btn delete-tint" title="Delete Problem">
+                                                    <button aria-label="Delete Problem" onClick={() => handleDeleteProblem(pId)} className="hq-action-icon-btn delete-tint" title="Delete Problem">
                                                         <Trash2 size={14} />
                                                     </button>
                                                 </div>
@@ -2210,7 +2225,7 @@ function AdminDashboard() {
                                     onChange={(e) => setUserSearch(e.target.value)}
                                 />
                                 {userSearch && (
-                                    <button className="hq-search-clear-btn" onClick={() => setUserSearch("")} type="button">
+                                    <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setUserSearch("")} type="button">
                                         <X size={13} />
                                     </button>
                                 )}
@@ -2242,6 +2257,7 @@ function AdminDashboard() {
                                 <div className="cell-aligned hq-checkbox-cell">
                                     <input
                                         type="checkbox"
+                                        aria-label="Select All Users"
                                         checked={sortedUsers.length > 0 && selectedUserIds.size === sortedUsers.length}
                                         onChange={(e) => {
                                             if (e.target.checked) {
@@ -2277,7 +2293,7 @@ function AdminDashboard() {
                                     sortedUsers.map((u, idx) => (
                                         <div key={u.id} className="hq-table-row layout-grid-admin-users row-animate-in" style={{ "--row-index": idx }}>
                                             <div className="cell-aligned hq-checkbox-cell">
-                                                <input type="checkbox" checked={selectedUserIds.has(u.id)} onChange={() => toggleUserSelect(u.id)} />
+                                                <input type="checkbox" aria-label={`Select User ${u.username}`} checked={selectedUserIds.has(u.id)} onChange={() => toggleUserSelect(u.id)} />
                                             </div>
                                             <div className="hq-mono-metric text-dim cell-aligned">USR-{u.id}</div>
                                             <div className="font-semibold text-dark cell-aligned text-ellipsis flex-cell-center gap-2">
@@ -2303,10 +2319,10 @@ function AdminDashboard() {
                                                 )}
                                             </div>
                                             <div className="cell-aligned text-right justify-end adm-col-action">
-                                                <button onClick={() => handleUserEditClick(u)} className="hq-action-icon-btn edit-tint" title="Edit Profile & Assign Role">
+                                                <button aria-label="Edit Profile" onClick={() => handleUserEditClick(u)} className="hq-action-icon-btn edit-tint" title="Edit Profile & Assign Role">
                                                     <Edit3 size={14} />
                                                 </button>
-                                                <button onClick={() => handleDeleteUser(u.id)} className="hq-action-icon-btn delete-tint" title="Delete User Account">
+                                                <button aria-label="Delete Profile" onClick={() => handleDeleteUser(u.id)} className="hq-action-icon-btn delete-tint" title="Delete User Account">
                                                     <UserX size={14} />
                                                 </button>
                                             </div>
@@ -2327,6 +2343,7 @@ function AdminDashboard() {
                                 <p>Inspect institutional verification applications submitted by developers requesting host permissions.</p>
                             </div>
                             <button
+                                aria-label="Refresh Data"
                                 className={`hq-icon-refresh-btn ${loading ? "spinning" : ""}`}
                                 onClick={fetchTabSpecificData}
                                 title="Refresh requests"
@@ -2360,15 +2377,15 @@ function AdminDashboard() {
                                                 </div>
                                             </div>
                                         </div>
-                                        <div className="req-org-col custom-scroll">
+                                        <div className="req-org-col custom-scroll" tabIndex={0}>
                                             <span className="font-bold flex-cell-center gap-1 mb-1 text-dark"><Building2 size={13}/> Submitted Details:</span>
                                             {req.organizationDetails}
                                         </div>
                                         <div className="req-action-col">
-                                            <button type="button" className="hq-discard-btn flex-cell-center gap-1 font-bold reject-btn" onClick={() => handleVerifyHost(req.id, false)}>
+                                            <button aria-label="Reject Application" type="button" className="hq-discard-btn flex-cell-center gap-1 font-bold reject-btn" onClick={() => handleVerifyHost(req.id, false)}>
                                                 <ShieldBan size={14}/> Reject
                                             </button>
-                                            <button type="button" className="hq-submit-btn flex-cell-center gap-1 font-bold accept-btn" onClick={() => handleVerifyHost(req.id, true)}>
+                                            <button aria-label="Accept Application" type="button" className="hq-submit-btn flex-cell-center gap-1 font-bold accept-btn" onClick={() => handleVerifyHost(req.id, true)}>
                                                 <ShieldCheck size={14}/> Accept
                                             </button>
                                         </div>
@@ -2388,6 +2405,7 @@ function AdminDashboard() {
                                 <p>Inspect administrative verification ledgers or build interactive Certification Courses for students.</p>
                             </div>
                             <button
+                                aria-label="Refresh Data"
                                 className={`hq-icon-refresh-btn ${loading ? "spinning" : ""}`}
                                 onClick={fetchTabSpecificData}
                                 title="Refresh certifications dataset"
@@ -2469,7 +2487,7 @@ function AdminDashboard() {
                                             onChange={(e) => setCertSearch(e.target.value)}
                                         />
                                         {certSearch && (
-                                            <button className="hq-search-clear-btn" onClick={() => setCertSearch("")} type="button">
+                                            <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setCertSearch("")} type="button">
                                                 <X size={13} />
                                             </button>
                                         )}
@@ -2541,6 +2559,7 @@ function AdminDashboard() {
                                                             onClick={() => setSelectedCertModal(cert)}
                                                             className="cert-inspect-btn"
                                                             title="Inspect Certificate Details"
+                                                            aria-label="Inspect Certificate"
                                                         >
                                                             Inspect <ExternalLink size={11} className="inline-spacer" />
                                                         </button>
@@ -2583,6 +2602,7 @@ function AdminDashboard() {
                                                     <div className="flex-cell-center gap-2">
                                                         <button 
                                                             type="button" 
+                                                            aria-label="Edit Course"
                                                             className="playground-icon-btn font-bold edit-tint" 
                                                             onClick={() => handleEditCourse(course)}
                                                         >
@@ -2590,6 +2610,7 @@ function AdminDashboard() {
                                                         </button>
                                                         <button 
                                                             type="button" 
+                                                            aria-label="Delete Course"
                                                             className="playground-icon-btn font-bold delete-tint" 
                                                             onClick={() => { setCourseToDelete(course.id); setIsDeleteCourseModalOpen(true); }}
                                                         >
@@ -2656,7 +2677,7 @@ function AdminDashboard() {
                                                 <div className="flex-row-header mb-2">
                                                     <span className="font-bold text-dark">Question #{qIndex + 1}</span>
                                                     {courseForm.questions.length > 1 && (
-                                                        <button type="button" className="hq-search-clear-btn text-red" onClick={() => handleRemoveCourseQuestion(qIndex)}>
+                                                        <button aria-label="Delete Question" type="button" className="hq-search-clear-btn text-red" onClick={() => handleRemoveCourseQuestion(qIndex)}>
                                                             <Trash2 size={13} />
                                                         </button>
                                                     )}
@@ -2725,6 +2746,7 @@ function AdminDashboard() {
                                 <p>Manage candidate queries, technical bugs, account issues, and respond directly.</p>
                             </div>
                             <button
+                                aria-label="Refresh Data"
                                 className={`hq-icon-refresh-btn ${loading ? "spinning" : ""}`}
                                 onClick={fetchTabSpecificData}
                                 title="Refresh tickets"
@@ -2802,7 +2824,7 @@ function AdminDashboard() {
                                     onChange={(e) => setTicketSearch(e.target.value)}
                                 />
                                 {ticketSearch && (
-                                    <button className="hq-search-clear-btn" onClick={() => setTicketSearch("")} type="button">
+                                    <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setTicketSearch("")} type="button">
                                         <X size={13} />
                                     </button>
                                 )}
@@ -2849,6 +2871,7 @@ function AdminDashboard() {
                                 <div className="cell-aligned hq-checkbox-cell">
                                     <input
                                         type="checkbox"
+                                        aria-label="Select All Tickets"
                                         checked={filteredTickets.length > 0 && selectedTicketIds.size === filteredTickets.length}
                                         onChange={(e) => {
                                             if (e.target.checked) {
@@ -2879,11 +2902,11 @@ function AdminDashboard() {
                                     filteredTickets.map((tkt, idx) => (
                                         <div key={tkt.id} className="hq-table-row layout-grid-admin-support row-animate-in" style={{ "--row-index": idx }}>
                                             <div className="cell-aligned hq-checkbox-cell">
-                                                <input type="checkbox" checked={selectedTicketIds.has(tkt.id)} onChange={() => toggleTicketSelect(tkt.id)} />
+                                                <input type="checkbox" aria-label={`Select Ticket ${tkt.id}`} checked={selectedTicketIds.has(tkt.id)} onChange={() => toggleTicketSelect(tkt.id)} />
                                             </div>
                                             <div className="hq-mono-metric font-bold text-dark cell-aligned">
                                                 {tkt.ticketId || tkt.id}
-                                                <button type="button" className="hq-copy-btn" style={{ marginLeft: '6px' }} title="Copy Ticket ID" onClick={() => handleCopyId(tkt.ticketId || tkt.id)}>
+                                                <button type="button" aria-label="Copy Ticket ID" className="hq-copy-btn" style={{ marginLeft: '6px' }} title="Copy Ticket ID" onClick={() => handleCopyId(tkt.ticketId || tkt.id)}>
                                                     {copiedId === (tkt.ticketId || tkt.id) ? <Check size={11} /> : <Copy size={11} />}
                                                 </button>
                                             </div>
@@ -2904,10 +2927,10 @@ function AdminDashboard() {
                                                 {new Date(tkt.createdAt).toLocaleDateString()}
                                             </div>
                                             <div className="cell-aligned text-right justify-end adm-col-action">
-                                                <button onClick={() => handleInspectTicketModal(tkt)} className="hq-action-icon-btn edit-tint" title="Inspect & Respond to Ticket">
+                                                <button aria-label="Reply to Ticket" onClick={() => handleInspectTicketModal(tkt)} className="hq-action-icon-btn edit-tint" title="Inspect & Respond to Ticket">
                                                     <Edit3 size={14} />
                                                 </button>
-                                                <button onClick={() => { setTicketToDelete(tkt.id); setIsDeleteTicketModalOpen(true); }} className="hq-action-icon-btn delete-tint" title="Delete Ticket">
+                                                <button aria-label="Delete Ticket" onClick={() => { setTicketToDelete(tkt.id); setIsDeleteTicketModalOpen(true); }} className="hq-action-icon-btn delete-tint" title="Delete Ticket">
                                                     <Trash2 size={14} />
                                                 </button>
                                             </div>
@@ -2918,6 +2941,7 @@ function AdminDashboard() {
                         </div>
                     </div>
                 )}
+
             </main>
 
             {/* MODALS */}
@@ -2930,7 +2954,7 @@ function AdminDashboard() {
                                 <ClipboardList size={16} />
                                 <h3>{editingContestId ? "Manage Assessment" : "Host New Assessment"} — Step {wizardStep} of 4</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => { setShowCreateContestModal(false); setEditingContestId(null); }}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => { setShowCreateContestModal(false); setEditingContestId(null); }}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3077,6 +3101,17 @@ function AdminDashboard() {
                                                                         : [...contestForm.selectedProblemIds, pId];
                                                                     setContestForm({ ...contestForm, selectedProblemIds: updated });
                                                                 }}
+                                                                role="button"
+                                                                tabIndex={0}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                                        e.preventDefault();
+                                                                        const updated = isSelected
+                                                                            ? contestForm.selectedProblemIds.filter((id) => id !== pId)
+                                                                            : [...contestForm.selectedProblemIds, pId];
+                                                                        setContestForm({ ...contestForm, selectedProblemIds: updated });
+                                                                    }
+                                                                }}
                                                             >
                                                                 {isSelected ? <CheckSquare size={14} className="text-red" /> : <Square size={14} />}
                                                                 <span className="idx-tag font-bold">#{pId}</span>
@@ -3186,6 +3221,17 @@ function AdminDashboard() {
                                                                 <div
                                                                     key={lang}
                                                                     className={`lang-check-card ${isChecked ? "checked" : ""}`}
+                                                                    role="button"
+                                                                    tabIndex={0}
+                                                                    onKeyDown={(e) => {
+                                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                                            e.preventDefault();
+                                                                            const updated = isChecked
+                                                                                ? newCustomProblem.allowedLanguages.filter((l) => l !== lang)
+                                                                                : [...newCustomProblem.allowedLanguages, lang];
+                                                                            setNewCustomProblem({ ...newCustomProblem, allowedLanguages: updated });
+                                                                        }
+                                                                    }}
                                                                     onClick={() => {
                                                                         const updated = isChecked
                                                                             ? newCustomProblem.allowedLanguages.filter((l) => l !== lang)
@@ -3220,6 +3266,7 @@ function AdminDashboard() {
                                                                     <span className="pill-group-title font-bold">Test Case #{tcIdx + 1}</span>
                                                                     {newCustomProblem.testCases.length > 1 && (
                                                                         <button
+                                                                            aria-label="Remove Test Case"
                                                                             type="button"
                                                                             className="hq-search-clear-btn text-red"
                                                                             onClick={() => handleRemoveTestCaseFromCustomProb(tcIdx)}
@@ -3269,7 +3316,7 @@ function AdminDashboard() {
                                                         {contestForm.customProblems.map((cp, idx) => (
                                                             <div key={cp.id} className="added-prob-chip">
                                                                 <span><strong>{cp.title}</strong> ({cp.difficulty}) — {cp.testCases.length} Test cases</span>
-                                                                <X size={13} className="chip-remove" onClick={() => handleRemoveCustomProblem(idx)} />
+                                                                <button aria-label="Remove Attached Problem" className="hq-search-clear-btn" style={{position:'relative'}} onClick={() => handleRemoveCustomProblem(idx)}><X size={13} className="chip-remove" /></button>
                                                             </div>
                                                         ))}
                                                     </div>
@@ -3314,7 +3361,7 @@ function AdminDashboard() {
                                                             <div key={em} className="invited-email-table-row">
                                                                 <span className="font-mono text-dim">{i + 1}</span>
                                                                 <span className="font-bold text-dark">{em}</span>
-                                                                <button type="button" className="hq-search-clear-btn" onClick={() => handleRemoveInviteEmail(em)} title="Remove">
+                                                                <button aria-label="Remove Candidate" type="button" className="hq-search-clear-btn" onClick={() => handleRemoveInviteEmail(em)} title="Remove">
                                                                     <Trash2 size={12} />
                                                                 </button>
                                                             </div>
@@ -3374,7 +3421,7 @@ function AdminDashboard() {
                                 <Trash2 size={15} />
                                 <h3>Delete Assessment</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteContestModalOpen(false)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteContestModalOpen(false)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3396,196 +3443,197 @@ function AdminDashboard() {
             )}
 
             {/* User Edit & Role Management Modal */}
-{isUserModalOpen && (
-    <div className="admin-modal-backdrop" onClick={() => setIsUserModalOpen(false)}>
-        <div className="admin-modal-card hq-settings-card-frame cert-inspect-modal-width" onClick={(e) => e.stopPropagation()}>
-            <div className="settings-frame-header justify-between">
-                <div className="flex-cell-center gap-2">
-                    <User size={15} />
-                    <h3>Edit Profile & Roles</h3>
-                </div>
-                <button type="button" className="hq-alert-dismiss" onClick={() => setIsUserModalOpen(false)}>
-                    <X size={14} />
-                </button>
-            </div>
-
-            <div className="settings-frame-body custom-scroll">
-                <div className="admin-user-edit-header mb-3 flex-cell-center gap-2" style={{paddingBottom: '16px', borderBottom: '1px solid #e4e4e7', flexWrap: 'wrap'}}>
-                    {getProfileImageSrc(selectedUser.profilePic) ? (
-                        <img src={getProfileImageSrc(selectedUser.profilePic)} alt="avatar" style={{width:'48px', height:'48px', borderRadius:'12px', objectFit:'cover'}} />
-                    ) : (
-                        <div className="avatar-placeholder" style={{width:'48px', height:'48px', fontSize:'18px'}}>{(selectedUser.name || selectedUser.username || "U")[0].toUpperCase()}</div>
-                    )}
-                    <div style={{flex: 1, minWidth: '150px'}}>
-                        <h4 style={{margin: 0, fontSize: '16px'}}>{selectedUser.name}</h4>
-                        <span className="text-dim text-xs">@{selectedUser.username}</span>
-                    </div>
-
-                    <div className="flex-cell-center gap-2" style={{flexWrap: 'wrap'}}>
-                        {/* Host Access Permission Dropdown */}
-                        <div className="modern-role-selector">
-                            <Building2 size={14} className="m-role-icon" style={{color: selectedUser.isHostVerified ? '#16a34a' : '#71717a'}} />
-                            <select 
-                                className="m-role-select" 
-                                value={selectedUser.isHostVerified ? "true" : "false"} 
-                                onChange={(e) => handleVerifyHost(selectedUser.id, e.target.value === "true")}
-                                style={{ 
-                                    backgroundColor: selectedUser.isHostVerified ? 'rgba(22, 163, 74, 0.05)' : '#fff', 
-                                    color: selectedUser.isHostVerified ? '#16a34a' : '#18181b', 
-                                    borderColor: selectedUser.isHostVerified ? 'rgba(22, 163, 74, 0.2)' : '#e4e4e7'
-                                }}
-                            >
-                                <option value="false">No Hosting Access</option>
-                                <option value="true">Assessment Host</option>
-                            </select>
-                            <ChevronDown size={14} className="m-role-chevron" />
-                        </div>
-
-                        {/* Existing Role Dropdown */}
-                        <div className="modern-role-selector">
-                            <ShieldCheck size={14} className="m-role-icon" style={{color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#71717a'}} />
-                            <select 
-                                className="m-role-select" 
-                                value={selectedUser.role} 
-                                onChange={(e) => handleRoleChange(selectedUser.id, e.target.value)}
-                                style={{ 
-                                    backgroundColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.05)' : '#fff', 
-                                    color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#18181b', 
-                                    borderColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.2)' : '#e4e4e7'
-                                }}
-                            >
-                                <option value="USER">Standard User</option>
-                                <option value="ADMIN">System Admin</option>
-                            </select>
-                            <ChevronDown size={14} className="m-role-chevron" />
-                        </div>
-                    </div>
-                </div>
-
-                <form onSubmit={handleUserEditSubmit} className="hq-form-layout">
-                    <h4 className="settings-sub-heading">Primary Identity</h4>
-                    <div className="hq-form-row-twin">
-                        <div className="hq-input-group">
-                            <label>Full Name</label>
-                            <input type="text" name="name" required value={selectedUser.name} onChange={handleUserInputChange} />
-                        </div>
-                        <div className="hq-input-group">
-                            <label>Username</label>
-                            <input type="text" name="username" required value={selectedUser.username} onChange={handleUserInputChange} />
-                        </div>
-                    </div>
-
-                    <div className="hq-form-row-twin">
-                        <div className="hq-input-group">
-                            <label>Email Address</label>
-                            <input type="email" name="email" required value={selectedUser.email} onChange={handleUserInputChange} />
-                        </div>
-                        <div className="hq-input-group">
-                            <label>Phone Number</label>
-                            <input type="tel" name="phone" value={selectedUser.phone} onChange={handleUserInputChange} placeholder="+91 98765 43210" />
-                        </div>
-                    </div>
-
-                    <div className="hq-form-row-twin">
-                        <div className="hq-input-group">
-                            <label>Gender</label>
-                            <select name="gender" value={selectedUser.gender} onChange={handleUserInputChange} className="hq-select-input">
-                                <option value="">Select Gender</option>
-                                <option value="Male">Male</option>
-                                <option value="Female">Female</option>
-                                <option value="Non-Binary">Non-Binary</option>
-                                <option value="Prefer not to say">Prefer not to say</option>
-                            </select>
-                        </div>
-                        <div className="hq-input-group">
-                            <label>Date of Birth</label>
-                            <input type="date" name="birthDate" value={selectedUser.birthDate || ""} onChange={handleUserInputChange} />
-                        </div>
-                    </div>
-
-                    <div className="hq-input-group">
-                        <label>Location</label>
-                        <input type="text" name="location" value={selectedUser.location} onChange={handleUserInputChange} placeholder="e.g. Nashik, Maharashtra" />
-                    </div>
-
-                    {selectedUser.organizationDetails && (
-                        <div className="org-details-box custom-scroll" style={{marginBottom: '16px'}}>
-                            <span className="font-bold flex-cell-center gap-1 mb-1" style={{color:'#18181b'}}><Building2 size={13}/> Registered Organization Details:</span>
-                            {selectedUser.organizationDetails}
-                            <div style={{marginTop: '10px'}}>
-                                {selectedUser.isHostVerified ? (
-                                    <span className="hq-badge status-resolved flex-cell-center gap-1"><ShieldCheck size={12}/> Verified Host</span>
-                                ) : (
-                                    <span className="hq-badge status-pending flex-cell-center gap-1"><Clock size={12}/> Pending Approval</span>
-                                )}
+            {isUserModalOpen && (
+                <div className="admin-modal-backdrop" onClick={() => setIsUserModalOpen(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame cert-inspect-modal-width" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <User size={15} />
+                                <h3>Edit Profile & Roles</h3>
                             </div>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsUserModalOpen(false)}>
+                                <X size={14} />
+                            </button>
                         </div>
-                    )}
 
-                    <h4 className="settings-sub-heading" style={{ marginTop: '16px' }}>Academic Background</h4>
-                    <div className="hq-form-row-twin">
-                        <div className="hq-input-group">
-                            <label>Institution / College</label>
-                            <input type="text" name="institution" value={selectedUser.institution} onChange={handleUserInputChange} placeholder="e.g. K.K. Wagh Institute" />
-                        </div>
-                        <div className="hq-input-group">
-                            <label>Degree / Course</label>
-                            <input type="text" name="degree" value={selectedUser.degree} onChange={handleUserInputChange} placeholder="e.g. B.Tech Computer Engineering" />
+                        <div className="settings-frame-body custom-scroll">
+                            <div className="admin-user-edit-header mb-3 flex-cell-center gap-2" style={{paddingBottom: '16px', borderBottom: '1px solid #e4e4e7', flexWrap: 'wrap'}}>
+                                {getProfileImageSrc(selectedUser.profilePic) ? (
+                                    <img src={getProfileImageSrc(selectedUser.profilePic)} alt="avatar" style={{width:'48px', height:'48px', borderRadius:'12px', objectFit:'cover'}} />
+                                ) : (
+                                    <div className="avatar-placeholder" style={{width:'48px', height:'48px', fontSize:'18px'}}>{(selectedUser.name || selectedUser.username || "U")[0].toUpperCase()}</div>
+                                )}
+                                <div style={{flex: 1, minWidth: '150px'}}>
+                                    <h4 style={{margin: 0, fontSize: '16px'}}>{selectedUser.name}</h4>
+                                    <span className="text-dim text-xs">@{selectedUser.username}</span>
+                                </div>
+
+                                <div className="flex-cell-center gap-2" style={{flexWrap: 'wrap'}}>
+                                    {/* Host Access Permission Dropdown */}
+                                    <div className="modern-role-selector">
+                                        <Building2 size={14} className="m-role-icon" style={{color: selectedUser.isHostVerified ? '#16a34a' : '#71717a'}} />
+                                        <select 
+                                            className="m-role-select" 
+                                            value={selectedUser.isHostVerified ? "true" : "false"} 
+                                            onChange={(e) => handleVerifyHost(selectedUser.id, e.target.value === "true")}
+                                            style={{ 
+                                                backgroundColor: selectedUser.isHostVerified ? 'rgba(22, 163, 74, 0.05)' : '#fff', 
+                                                color: selectedUser.isHostVerified ? '#16a34a' : '#18181b', 
+                                                borderColor: selectedUser.isHostVerified ? 'rgba(22, 163, 74, 0.2)' : '#e4e4e7'
+                                            }}
+                                        >
+                                            <option value="false">No Hosting Access</option>
+                                            <option value="true">Assessment Host</option>
+                                        </select>
+                                        <ChevronDown size={14} className="m-role-chevron" />
+                                    </div>
+
+                                    {/* Existing Role Dropdown */}
+                                    <div className="modern-role-selector">
+                                        <ShieldCheck size={14} className="m-role-icon" style={{color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#71717a'}} />
+                                        <select 
+                                            className="m-role-select" 
+                                            value={selectedUser.role} 
+                                            onChange={(e) => handleRoleChange(selectedUser.id, e.target.value)}
+                                            style={{ 
+                                                backgroundColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.05)' : '#fff', 
+                                                color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#18181b', 
+                                                borderColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.2)' : '#e4e4e7'
+                                            }}
+                                        >
+                                            <option value="USER">Standard User</option>
+                                            <option value="ADMIN">System Admin</option>
+                                        </select>
+                                        <ChevronDown size={14} className="m-role-chevron" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <form onSubmit={handleUserEditSubmit} className="hq-form-layout">
+                                <h4 className="settings-sub-heading">Primary Identity</h4>
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Full Name</label>
+                                        <input type="text" name="name" required value={selectedUser.name} onChange={handleUserInputChange} />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Username</label>
+                                        <input type="text" name="username" required value={selectedUser.username} onChange={handleUserInputChange} />
+                                    </div>
+                                </div>
+
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Email Address</label>
+                                        <input type="email" name="email" required value={selectedUser.email} onChange={handleUserInputChange} />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Phone Number</label>
+                                        <input type="tel" name="phone" value={selectedUser.phone} onChange={handleUserInputChange} placeholder="+91 98765 43210" />
+                                    </div>
+                                </div>
+
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Gender</label>
+                                        <select name="gender" value={selectedUser.gender} onChange={handleUserInputChange} className="hq-select-input">
+                                            <option value="">Select Gender</option>
+                                            <option value="Male">Male</option>
+                                            <option value="Female">Female</option>
+                                            <option value="Non-Binary">Non-Binary</option>
+                                            <option value="Prefer not to say">Prefer not to say</option>
+                                        </select>
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Date of Birth</label>
+                                        <input type="date" name="birthDate" value={selectedUser.birthDate || ""} onChange={handleUserInputChange} />
+                                    </div>
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label>Location</label>
+                                    <input type="text" name="location" value={selectedUser.location} onChange={handleUserInputChange} placeholder="e.g. Nashik, Maharashtra" />
+                                </div>
+
+                                {selectedUser.organizationDetails && (
+                                    <div className="org-details-box custom-scroll" style={{marginBottom: '16px'}}>
+                                        <span className="font-bold flex-cell-center gap-1 mb-1" style={{color:'#18181b'}}><Building2 size={13}/> Registered Organization Details:</span>
+                                        {selectedUser.organizationDetails}
+                                        <div style={{marginTop: '10px'}}>
+                                            {selectedUser.isHostVerified ? (
+                                                <span className="hq-badge status-resolved flex-cell-center gap-1"><ShieldCheck size={12}/> Verified Host</span>
+                                            ) : (
+                                                <span className="hq-badge status-pending flex-cell-center gap-1"><Clock size={12}/> Pending Approval</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <h4 className="settings-sub-heading" style={{ marginTop: '16px' }}>Academic Background</h4>
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Institution / College</label>
+                                        <input type="text" name="institution" value={selectedUser.institution} onChange={handleUserInputChange} placeholder="e.g. K.K. Wagh Institute" />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Degree / Course</label>
+                                        <input type="text" name="degree" value={selectedUser.degree} onChange={handleUserInputChange} placeholder="e.g. B.Tech Computer Engineering" />
+                                    </div>
+                                </div>
+
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label>Graduation Year</label>
+                                        <input type="number" name="graduationYear" value={selectedUser.graduationYear} onChange={handleUserInputChange} placeholder="2027" />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label>Preferred Primary Language</label>
+                                        <select name="preferredLanguage" value={selectedUser.preferredLanguage} onChange={handleUserInputChange} className="hq-select-input">
+                                            <option value="JAVA">Java</option>
+                                            <option value="PYTHON">Python</option>
+                                            <option value="CPP">C++</option>
+                                            <option value="JAVASCRIPT">JavaScript</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label>Skills & Tech Stack (comma separated)</label>
+                                    <input type="text" name="skills" value={selectedUser.skills} onChange={handleUserInputChange} placeholder="Java, DSA, React, SQL" />
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label>Bio / About Me</label>
+                                    <textarea name="bio" rows="2" className="hq-textarea-input" value={selectedUser.bio} onChange={handleUserInputChange} placeholder="Brief user intro..." />
+                                </div>
+
+                                <h4 className="settings-sub-heading" style={{ marginTop: '12px' }}>Social Links</h4>
+                                <div className="hq-form-row-twin">
+                                    <div className="hq-input-group">
+                                        <label><Github size={12} className="inline-spacer"/>GitHub Profile URL</label>
+                                        <input type="url" name="githubUrl" value={selectedUser.githubUrl} onChange={handleUserInputChange} placeholder="https://github.com/username" />
+                                    </div>
+                                    <div className="hq-input-group">
+                                        <label><Linkedin size={12} className="inline-spacer"/>LinkedIn Profile URL</label>
+                                        <input type="url" name="linkedinUrl" value={selectedUser.linkedinUrl} onChange={handleUserInputChange} placeholder="https://linkedin.com/in/username" />
+                                    </div>
+                                </div>
+
+                                <div className="hq-input-group">
+                                    <label><Globe size={12} className="inline-spacer"/>Portfolio / Website URL</label>
+                                    <input type="url" name="portfolioUrl" value={selectedUser.portfolioUrl} onChange={handleUserInputChange} placeholder="https://yourportfolio.dev" />
+                                </div>
+
+                                <div className="hq-form-footer-action">
+                                    <button type="button" onClick={() => setIsUserModalOpen(false)} className="hq-discard-btn font-bold">Cancel</button>
+                                    <button type="submit" className="hq-submit-btn font-bold">Save Changes</button>
+                                </div>
+                            </form>
                         </div>
                     </div>
+                </div>
+            )}
 
-                    <div className="hq-form-row-twin">
-                        <div className="hq-input-group">
-                            <label>Graduation Year</label>
-                            <input type="number" name="graduationYear" value={selectedUser.graduationYear} onChange={handleUserInputChange} placeholder="2027" />
-                        </div>
-                        <div className="hq-input-group">
-                            <label>Preferred Primary Language</label>
-                            <select name="preferredLanguage" value={selectedUser.preferredLanguage} onChange={handleUserInputChange} className="hq-select-input">
-                                <option value="JAVA">Java</option>
-                                <option value="PYTHON">Python</option>
-                                <option value="CPP">C++</option>
-                                <option value="JAVASCRIPT">JavaScript</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div className="hq-input-group">
-                        <label>Skills & Tech Stack (comma separated)</label>
-                        <input type="text" name="skills" value={selectedUser.skills} onChange={handleUserInputChange} placeholder="Java, DSA, React, SQL" />
-                    </div>
-
-                    <div className="hq-input-group">
-                        <label>Bio / About Me</label>
-                        <textarea name="bio" rows="2" className="hq-textarea-input" value={selectedUser.bio} onChange={handleUserInputChange} placeholder="Brief user intro..." />
-                    </div>
-
-                    <h4 className="settings-sub-heading" style={{ marginTop: '12px' }}>Social Links</h4>
-                    <div className="hq-form-row-twin">
-                        <div className="hq-input-group">
-                            <label><Github size={12} className="inline-spacer"/>GitHub Profile URL</label>
-                            <input type="url" name="githubUrl" value={selectedUser.githubUrl} onChange={handleUserInputChange} placeholder="https://github.com/username" />
-                        </div>
-                        <div className="hq-input-group">
-                            <label><Linkedin size={12} className="inline-spacer"/>LinkedIn Profile URL</label>
-                            <input type="url" name="linkedinUrl" value={selectedUser.linkedinUrl} onChange={handleUserInputChange} placeholder="https://linkedin.com/in/username" />
-                        </div>
-                    </div>
-
-                    <div className="hq-input-group">
-                        <label><Globe size={12} className="inline-spacer"/>Portfolio / Website URL</label>
-                        <input type="url" name="portfolioUrl" value={selectedUser.portfolioUrl} onChange={handleUserInputChange} placeholder="https://yourportfolio.dev" />
-                    </div>
-
-                    <div className="hq-form-footer-action">
-                        <button type="button" onClick={() => setIsUserModalOpen(false)} className="hq-discard-btn font-bold">Cancel</button>
-                        <button type="submit" className="hq-submit-btn font-bold">Save Changes</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-)}
             {/* TICKET INSPECTION & RESPONSE MODAL */}
             {selectedTicket && (
                 <div className="admin-modal-backdrop" onClick={() => setSelectedTicket(null)}>
@@ -3595,7 +3643,7 @@ function AdminDashboard() {
                                 <MessageSquare size={16} />
                                 <h3>{selectedTicket.ticketId || `Ticket #${selectedTicket.id}`}</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setSelectedTicket(null)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setSelectedTicket(null)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3688,7 +3736,7 @@ function AdminDashboard() {
                 </div>
             )}
 
-            {/* General Delete User Modal */}
+            {/* General Delete Modal */}
             {isDeleteModalOpen && (
                 <div className="admin-modal-backdrop" onClick={() => setIsDeleteModalOpen(false)}>
                     <div className="admin-modal-card hq-settings-card-frame" onClick={(e) => e.stopPropagation()}>
@@ -3697,7 +3745,7 @@ function AdminDashboard() {
                                 <UserX size={15} />
                                 <h3>Confirm Deletion</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteModalOpen(false)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteModalOpen(false)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3723,7 +3771,7 @@ function AdminDashboard() {
                                 <Trash2 size={15} />
                                 <h3>Confirm Deletion</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteProblemModalOpen(false)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteProblemModalOpen(false)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3749,7 +3797,7 @@ function AdminDashboard() {
                                 <Trash2 size={15} />
                                 <h3>Delete Support Ticket</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteTicketModalOpen(false)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteTicketModalOpen(false)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3775,7 +3823,7 @@ function AdminDashboard() {
                                 <Trash2 size={15} />
                                 <h3>Confirm Bulk Deletion</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteProblemModalOpen(false)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteProblemModalOpen(false)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3802,7 +3850,7 @@ function AdminDashboard() {
                                 <UserX size={15} />
                                 <h3>Confirm Bulk Deletion</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteUserModalOpen(false)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteUserModalOpen(false)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3829,7 +3877,7 @@ function AdminDashboard() {
                                 <Trash2 size={15} />
                                 <h3>Confirm Bulk Deletion</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteTicketModalOpen(false)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsBulkDeleteTicketModalOpen(false)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3857,7 +3905,7 @@ function AdminDashboard() {
                                 <Trash2 size={15} />
                                 <h3>Delete Certification Course</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteCourseModalOpen(false)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setIsDeleteCourseModalOpen(false)}>
                                 <X size={14} />
                             </button>
                         </div>
@@ -3887,7 +3935,7 @@ function AdminDashboard() {
                                 <Award size={15} style={{color: '#ef4444'}}/>
                                 <h3>Certificate Record</h3>
                             </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setSelectedCertModal(null)}>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setSelectedCertModal(null)}>
                                 <X size={14} />
                             </button>
                         </div>

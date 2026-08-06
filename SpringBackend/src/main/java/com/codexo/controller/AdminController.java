@@ -47,6 +47,7 @@ public class AdminController {
     }
 
     @GetMapping("/metrics")
+    @Transactional(readOnly = true)
     public ResponseEntity<?> getSystemMetrics() {
         Map<String, Object> metrics = new HashMap<>();
 
@@ -91,6 +92,7 @@ public class AdminController {
     }
 
     @GetMapping("/host-requests")
+    @Transactional(readOnly = true)
     public ResponseEntity<List<Map<String, Object>>> getPendingHostRequests() {
         List<Map<String, Object>> pendingRequests = userRepository.findAll().stream()
                 .filter(u -> !u.isHostVerified() 

@@ -70,6 +70,7 @@ public class AdminController {
     }
 
     @GetMapping("/problems")
+    @Transactional(readOnly = true)
     public ResponseEntity<List<Problem>> getAllAdminProblems() {
         return ResponseEntity.ok(problemRepository.findAll());
     }
@@ -93,8 +94,8 @@ public class AdminController {
     public ResponseEntity<List<Map<String, Object>>> getPendingHostRequests() {
         List<Map<String, Object>> pendingRequests = userRepository.findAll().stream()
                 .filter(u -> !u.isHostVerified() 
-                          && u.getOrganizationDetails() != null 
-                          && !u.getOrganizationDetails().isBlank())
+                         && u.getOrganizationDetails() != null 
+                         && !u.getOrganizationDetails().isBlank())
                 .map(u -> {
                     Map<String, Object> map = new HashMap<>();
                     map.put("id", u.getId());
@@ -118,7 +119,6 @@ public class AdminController {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
         
         user.setHostVerified(approve);
-        
         
         userRepository.save(user);
         

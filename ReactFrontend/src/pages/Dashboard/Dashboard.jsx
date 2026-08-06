@@ -2061,8 +2061,16 @@ function Dashboard() {
     onClick={async () => {
         await refreshAuthUser();
 
+        // Check local storage, current state user, and profileForm for verification flags
         const freshUser = JSON.parse(localStorage.getItem("user") || "{}");
-        const isVerified = freshUser?.isHostVerified || freshUser?.role === 'ADMIN' || user?.isHostVerified || user?.role === 'ADMIN';
+        
+        const isVerified = Boolean(
+            freshUser?.isHostVerified || 
+            user?.isHostVerified || 
+            profileForm.isHostVerified || 
+            freshUser?.role === 'ADMIN' || 
+            user?.role === 'ADMIN'
+        );
 
         if (isVerified) {
             setEditingContestId(null);

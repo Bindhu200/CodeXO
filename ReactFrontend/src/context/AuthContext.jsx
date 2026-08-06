@@ -1,12 +1,11 @@
 import { createContext, useContext, useState, useEffect } from "react";
-import { logoutUser } from "../services/api";
+import API, { logoutUser } from "../services/api";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true); 
-
 
   useEffect(() => {
     const initializeAuth = () => {
@@ -19,7 +18,6 @@ export function AuthProvider({ children }) {
         console.error("Failed to parse local stored user:", e);
         localStorage.removeItem("user"); // Clear corrupted data
       } finally {
-        // Initialization finished (either user found or null)
         setLoading(false);
       }
     };
@@ -32,9 +30,25 @@ export function AuthProvider({ children }) {
     localStorage.setItem("user", JSON.stringify(userData));
   };
 
+  const refreshUser = async () => {
+    try {
+      const currentStored = JSON.parse(localStorage.getItem("user") || "{}");
+      const uid = currentStored?.id || currentStored?.userId;
+      if (!uid) return;
+
+      const res = await API.get(`/users/${uid}`);
+      if (res.data) {
+        const updatedUser = { ...currentStored, ...res.data };
+        setUser(updatedUser);
+        localStorage.setItem("user", JSON.stringify(updatedUser));
+      }
+    } catch (err) {
+      console.error("Failed to refresh user profile data:", err);
+    }
+  };
+
   const logout = async () => {
     try {
-      // Call backend to destroy HttpOnly cookie (if applicable)
       await logoutUser();
     } catch (error) {
       console.error("Failed to logout on server", error);
@@ -46,8 +60,10 @@ export function AuthProvider({ children }) {
 
   const value = {
     user,
+    setUser, 
     login,
     logout,
+    refreshUser, // Syncs with backend state
     isAuthenticated: !!user,
     loading 
   };

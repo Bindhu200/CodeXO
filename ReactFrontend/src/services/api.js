@@ -9,30 +9,6 @@ const API = axios.create({
   },
 });
 
-API.interceptors.request.use(
-  (config) => {
-    let token = localStorage.getItem("token");
-
-    if (!token || token === "undefined" || token === "null") {
-      const userStr = localStorage.getItem("user");
-      if (userStr && userStr !== "undefined") {
-        try {
-          const userObj = JSON.parse(userStr);
-          token = userObj.token || userObj.jwt || userObj.accessToken || userObj.data?.token;
-        } catch (e) {
-          // Silent fallback
-        }
-      }
-    }
-
-    if (token && token !== "undefined" && token !== "null") {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
 
 API.interceptors.response.use(
   (response) => response,
@@ -45,7 +21,7 @@ API.interceptors.response.use(
       console.error("🚨 401 Unauthorized triggered by:", error.config.url);
       
       localStorage.removeItem("user");
-      localStorage.removeItem("token");
+      // SECURITY FIX 2.1: Removed localStorage.removeItem("token") logic
       
       if (window.location.pathname !== "/login") {
         setTimeout(() => {
@@ -113,7 +89,6 @@ export const fetchActiveCourses = () => API.get("/courses");
 export const fetchCourseById = (id) => API.get(`/courses/${id}`);
 export const submitCourseQuiz = (courseId, userAnswersMap) => 
   API.post(`/courses/${courseId}/submit`, userAnswersMap);
-
 
 export const resolveAssetUrl = (path) => {
   if (!path) return "";

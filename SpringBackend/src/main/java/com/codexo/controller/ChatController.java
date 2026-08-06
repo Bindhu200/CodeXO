@@ -6,6 +6,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.concurrent.CompletableFuture;
+
 @RestController
 @RequestMapping("/api/chat")
 public class ChatController {
@@ -17,17 +19,18 @@ public class ChatController {
     }
 
     @PostMapping("/ask")
-    public ResponseEntity<String> askQuestion(@RequestBody ChatRequest request, Authentication authentication) {
+    public CompletableFuture<ResponseEntity<String>> askQuestion(@RequestBody ChatRequest request, Authentication authentication) {
         try {
             String identity = authentication.getName(); 
             boolean isAdmin = authentication.getAuthorities().stream()
                     .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
 
-            String answer = chatService.processChat(request.getQuestion(), identity, isAdmin);
-            
-            return ResponseEntity.ok(answer);
+            return chatService.processChat(request.getQuestion(), identity, isAdmin)
+                    .thenApply(ResponseEntity::ok)
+                    .exceptionally(e -> ResponseEntity.ok("⚠️ System Diagnostic: " + e.getMessage()));
+                    
         } catch (Exception e) {
-            return ResponseEntity.ok("⚠️ System Diagnostic: " + e.getMessage());
+            return CompletableFuture.completedFuture(ResponseEntity.ok("⚠️ System Diagnostic: " + e.getMessage()));
         }
     }
 }

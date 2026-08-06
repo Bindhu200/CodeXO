@@ -16,6 +16,7 @@ import com.codexo.repository.SubmissionRepository;
 import com.codexo.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,9 @@ public class ContestService {
     private final JavaMailSender mailSender;
     private final TransactionTemplate transactionTemplate;
 
+    @Value("${spring.mail.username:noreply@codexo.com}")
+    private String mailFrom;
+
     public ContestService(ContestRepository contestRepository, UserRepository userRepository, 
                           ProblemRepository problemRepository, SubmissionRepository submissionRepository, 
                           JavaMailSender mailSender, TransactionTemplate transactionTemplate) {
@@ -55,6 +59,10 @@ public class ContestService {
     public ContestDto.Response createContest(ContestDto.CreateRequest request, String currentUserEmail) {
         User host = userRepository.findByEmail(currentUserEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+
+        if (host.getRole() != Role.ADMIN && !host.isHostVerified()) {
+            throw new IllegalStateException("Only verified hosts or admins can create contests.");
+        }
 
         LocalDateTime start = parseDateTime(request.getStartTime());
         LocalDateTime end = parseDateTime(request.getEndTime());
@@ -111,6 +119,10 @@ public class ContestService {
 
         User host = userRepository.findByEmail(currentUserEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+
+        if (host.getRole() != Role.ADMIN && !host.isHostVerified()) {
+            throw new IllegalStateException("Only verified hosts or admins can update contests.");
+        }
 
         if (!contest.getHost().getId().equals(host.getId()) && host.getRole() != Role.ADMIN) {
             throw new IllegalStateException("Only the host or an Admin can edit this contest.");
@@ -289,7 +301,7 @@ public class ContestService {
             }
             if (p.getStartedAt() != null && contest.getDurationMinutes() != null) {
                 if (now.isAfter(p.getStartedAt().plusMinutes(contest.getDurationMinutes()))) {
-                    p.setCompleted(true); // Auto lock if they exceeded their window
+                    p.setCompleted(true); 
                     contestRepository.save(contest);
                     throw new IllegalStateException("Your duration window for this contest has expired.");
                 }
@@ -420,7 +432,7 @@ public class ContestService {
                 
                 try {
                     SimpleMailMessage msg = new SimpleMailMessage();
-                    msg.setFrom("tanaypathare2004@gmail.com"); 
+                    msg.setFrom(mailFrom); 
                     msg.setTo(email);
                     msg.setSubject("Invitation to CodeXO Contest: " + title);
                     
@@ -441,7 +453,6 @@ public class ContestService {
                 }
             }
             
-            // Execute the database update within a proper transaction using TransactionTemplate
             try {
                 Thread.sleep(500);
                 transactionTemplate.execute(status -> {

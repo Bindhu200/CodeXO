@@ -26,6 +26,7 @@ public class AuthController {
     public ResponseEntity<AuthResponse> registerUser(@Valid @RequestBody RegisterRequest registerRequest, HttpServletResponse response) {
         AuthResponse authResponse = authService.register(registerRequest);
         setJwtCookie(response, authResponse.getToken());
+        authResponse.setToken(null); 
         return new ResponseEntity<>(authResponse, HttpStatus.CREATED);
     }
 
@@ -33,6 +34,7 @@ public class AuthController {
     public ResponseEntity<AuthResponse> loginUser(@Valid @RequestBody LoginRequest loginRequest, HttpServletResponse response) {
         AuthResponse authResponse = authService.login(loginRequest);
         setJwtCookie(response, authResponse.getToken());
+        authResponse.setToken(null); 
         return ResponseEntity.ok(authResponse);
     }
 
@@ -40,6 +42,7 @@ public class AuthController {
     public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request, HttpServletResponse response) {
         AuthResponse authResponse = authService.googleLogin(request);
         setJwtCookie(response, authResponse.getToken());
+        authResponse.setToken(null); 
         return ResponseEntity.ok(authResponse);
     }
 
@@ -54,7 +57,6 @@ public class AuthController {
         authService.resetPassword(request);
         return ResponseEntity.ok(Map.of("message", "Password reset successfully. You can now login."));
     }
-
 
     @PostMapping("/logout")
     public ResponseEntity<?> logout(HttpServletResponse response) {

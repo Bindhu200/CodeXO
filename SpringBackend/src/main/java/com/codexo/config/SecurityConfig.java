@@ -66,6 +66,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/submission-results/admin/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/support/admin/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/problems/admin/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/certificates/admin/**").hasAuthority("ROLE_ADMIN") 
                 .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
                 
                 .requestMatchers(

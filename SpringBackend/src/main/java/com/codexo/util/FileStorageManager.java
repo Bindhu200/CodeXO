@@ -29,11 +29,7 @@ public class FileStorageManager {
 
                     PosixFilePermission.GROUP_READ,
                     PosixFilePermission.GROUP_WRITE,
-                    PosixFilePermission.GROUP_EXECUTE,
-
-                    PosixFilePermission.OTHERS_READ,
-                    PosixFilePermission.OTHERS_WRITE,
-                    PosixFilePermission.OTHERS_EXECUTE
+                    PosixFilePermission.GROUP_EXECUTE
             );
 
     private static final Set<PosixFilePermission> FILE_PERMISSIONS =
@@ -42,10 +38,7 @@ public class FileStorageManager {
                     PosixFilePermission.OWNER_WRITE,
 
                     PosixFilePermission.GROUP_READ,
-                    PosixFilePermission.GROUP_WRITE,
-
-                    PosixFilePermission.OTHERS_READ,
-                    PosixFilePermission.OTHERS_WRITE
+                    PosixFilePermission.GROUP_WRITE
             );
 
     private final Path rootLocation =
@@ -97,7 +90,6 @@ public class FileStorageManager {
         Files.createDirectory(submissionDirectory);
         applyDirectoryPermissions(submissionDirectory);
 
-        // Write standard input file (.input.txt)
         Path inputPath = submissionDirectory
                 .resolve(".input.txt")
                 .normalize();
@@ -113,7 +105,6 @@ public class FileStorageManager {
         );
         applyFilePermissions(inputPath);
 
-        // Write source code file
         String fileName = getFileName(language);
         Path sourceFilePath = submissionDirectory
                 .resolve(fileName)
@@ -162,7 +153,6 @@ public class FileStorageManager {
                 return;
             }
 
-            // Using Try-With-Resources to prevent resource leak on File Stream
             try (Stream<Path> walk = Files.walk(submissionDirectory)) {
                 walk.sorted(Comparator.reverseOrder())
                         .forEach(path -> {
@@ -190,7 +180,7 @@ public class FileStorageManager {
             try {
                 Files.setPosixFilePermissions(directory, DIRECTORY_PERMISSIONS);
             } catch (UnsupportedOperationException e) {
-                // Fallback gracefully if filesystem doesn't support POSIX
+
             }
         }
     }
@@ -200,7 +190,6 @@ public class FileStorageManager {
             try {
                 Files.setPosixFilePermissions(file, FILE_PERMISSIONS);
             } catch (UnsupportedOperationException e) {
-                // Fallback gracefully if filesystem doesn't support POSIX
             }
         }
     }

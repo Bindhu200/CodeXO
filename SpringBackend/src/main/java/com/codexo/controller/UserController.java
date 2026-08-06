@@ -83,9 +83,17 @@ public class UserController {
     }
 
     @PostMapping("/{id}/apply-host")
-    public ResponseEntity<?> applyForHost(@PathVariable Long id, @RequestBody Map<String, String> payload) {
+    public ResponseEntity<?> applyForHost(@PathVariable Long id, @RequestBody Map<String, String> payload, Authentication authentication) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found"));
+        
+        String currentUsername = authentication.getName();
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ADMIN"));
+        
+        if (!isAdmin && !user.getEmail().equalsIgnoreCase(currentUsername) && !user.getUsername().equalsIgnoreCase(currentUsername)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Unauthorized to apply on behalf of this user."));
+        }
         
         String orgDetails = payload.get("organizationDetails");
         if (orgDetails != null && !orgDetails.trim().isEmpty()) {

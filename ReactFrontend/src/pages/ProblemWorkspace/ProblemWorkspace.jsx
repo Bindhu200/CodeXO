@@ -591,6 +591,16 @@ function ProblemWorkspace() {
                     <div className="editorial-card-body">
                         {contentLines.map((line, lIdx) => {
                             let formatted = line;
+
+                            // SECURITY FIX 1.5: HTML-escape raw text before applying markdown 
+                            // to prevent Stored XSS via dangerouslySetInnerHTML
+                            formatted = formatted
+                                .replace(/&/g, "&amp;")
+                                .replace(/</g, "&lt;")
+                                .replace(/>/g, "&gt;")
+                                .replace(/"/g, "&quot;")
+                                .replace(/'/g, "&#039;");
+
                             formatted = formatted.replace(/\$(.*?)\$/g, "$1");
                             
                             if (formatted.startsWith("- ")) {

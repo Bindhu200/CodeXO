@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
@@ -16,6 +17,7 @@ import org.springframework.web.client.RestTemplate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class ChatService {
@@ -41,7 +43,8 @@ public class ChatService {
         this.restTemplate = new RestTemplate();
     }
 
-    public String processChat(String question, String username, boolean isAdmin) {
+    @Async
+    public CompletableFuture<String> processChat(String question, String username, boolean isAdmin) {
         String systemPrompt = "You are the CodeXO AI Assistant. " +
                 "Only answer questions based strictly on the context provided below. " +
                 "If the context does not contain the answer, say 'I do not have access to that data.' " +
@@ -64,7 +67,7 @@ public class ChatService {
             }
 
             if (user == null) {
-                return "⚠️ Security Sync Error: I cannot find your account data. Please click 'Log Out' on the sidebar and log in again to refresh your access token.";
+                return CompletableFuture.completedFuture("⚠️ Security Sync Error: I cannot find your account data. Please click 'Log Out' on the sidebar and log in again to refresh your access token.");
             }
 
             long solvedCount = submissionRepository.countByUserIdAndStatus(user.getId(), com.codexo.enums.SubmissionStatus.ACCEPTED);
@@ -78,7 +81,8 @@ public class ChatService {
         dbContext.append("\n----------------------\n\n");
         String finalPrompt = systemPrompt + dbContext.toString() + "User Question: " + question;
 
-        return callGeminiApi(finalPrompt);
+        String response = callGeminiApi(finalPrompt);
+        return CompletableFuture.completedFuture(response);
     }
 
     private String callGeminiApi(String promptText) {

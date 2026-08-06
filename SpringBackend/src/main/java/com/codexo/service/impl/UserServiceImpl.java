@@ -13,12 +13,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -28,6 +32,8 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final SubmissionRepository submissionRepository;
     private final CertificateRepository certificateRepository;
+
+    private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
 
     public UserServiceImpl(UserRepository userRepository,
                            SubmissionRepository submissionRepository,
@@ -97,7 +103,7 @@ public class UserServiceImpl implements UserService {
             user.setUsername(userDto.getUsername());
         }
 
-        if (userDto.getEmail() != null && !userDto.getEmail().trim().isEmpty()) {
+        if (userDto.getEmail() != null && !user.getEmail().trim().isEmpty()) {
             user.setEmail(userDto.getEmail());
         }
 
@@ -137,6 +143,12 @@ public class UserServiceImpl implements UserService {
         userRepository.delete(user);
     }
 
+    private String getExtension(String filename) {
+        if (filename == null) return "";
+        int dotIndex = filename.lastIndexOf(".");
+        return (dotIndex == -1) ? "" : filename.substring(dotIndex + 1).toLowerCase();
+    }
+
     @Override
     @Transactional
     public UserDto uploadProfilePic(String identifier, MultipartFile file) {
@@ -145,13 +157,33 @@ public class UserServiceImpl implements UserService {
                         .orElseThrow(() -> new ResourceNotFoundException("User not found: " + identifier)));
 
         try {
-            String fileName = UUID.randomUUID().toString() + "_" + file.getOriginalFilename();
-            Path path = Paths.get("uploads");
-            if (!Files.exists(path)) {
-                Files.createDirectories(path);
+            String originalName = file.getOriginalFilename();
+            String ext = getExtension(originalName);
+            if (!ALLOWED_EXT.contains(ext)) {
+                throw new IllegalArgumentException("Invalid file type. Allowed extensions: jpg, jpeg, png, webp");
+            }
+
+            try (InputStream is = file.getInputStream()) {
+                BufferedImage image = ImageIO.read(is);
+                if (image == null) {
+                    throw new IllegalArgumentException("Uploaded file is not a valid image.");
+                }
+            }
+
+            String fileName = UUID.randomUUID().toString() + "." + ext;
+            Path root = Paths.get("uploads").toAbsolutePath().normalize();
+            
+            if (!Files.exists(root)) {
+                Files.createDirectories(root);
             }
             
-            Files.copy(file.getInputStream(), path.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+            Path target = root.resolve(fileName).normalize();
+            
+            if (!target.startsWith(root)) {
+                throw new SecurityException("Invalid upload path");
+            }
+            
+            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
             
             String fileUrl = "/uploads/" + fileName;
             user.setProfilePic(fileUrl);

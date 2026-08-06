@@ -556,20 +556,20 @@ function AdminDashboard() {
     };
 
     const handleVerifyHost = async (userId, approve) => {
-        try {
-            await API.post(`/admin/users/${userId}/verify-host?approve=${approve}`);
-            setStatusMsg({ type: "success", text: approve ? "Host privileges granted." : "Host request rejected." });
-            fetchTabSpecificData();
-        } catch (err) {
-            setStatusMsg({ type: "error", text: "Failed to process host verification request." });
+    try {
+        await API.post(`/admin/users/${userId}/verify-host?approve=${approve}`);
+        setStatusMsg({ type: "success", text: approve ? "Host privileges granted." : "Host access removed." });
+        
+        // Instant UI sync if modal is open for this user
+        if (selectedUser?.id === userId) {
+            setSelectedUser(prev => ({ ...prev, isHostVerified: approve }));
         }
-    };
-
-    const handleAddCourseQuestion = () => {
-        setCourseForm(prev => ({
-            ...prev, questions: [...prev.questions, { questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
-        }));
-    };
+        
+        fetchTabSpecificData();
+    } catch (err) {
+        setStatusMsg({ type: "error", text: "Failed to process host verification request." });
+    }
+};
 
     const handleRemoveCourseQuestion = (qIndex) => {
         if (courseForm.questions.length <= 1) return;
@@ -3396,170 +3396,196 @@ function AdminDashboard() {
             )}
 
             {/* User Edit & Role Management Modal */}
-            {isUserModalOpen && (
-                <div className="admin-modal-backdrop" onClick={() => setIsUserModalOpen(false)}>
-                    <div className="admin-modal-card hq-settings-card-frame cert-inspect-modal-width" onClick={(e) => e.stopPropagation()}>
-                        <div className="settings-frame-header justify-between">
-                            <div className="flex-cell-center gap-2">
-                                <User size={15} />
-                                <h3>Edit Profile & Roles</h3>
-                            </div>
-                            <button type="button" className="hq-alert-dismiss" onClick={() => setIsUserModalOpen(false)}>
-                                <X size={14} />
-                            </button>
+{isUserModalOpen && (
+    <div className="admin-modal-backdrop" onClick={() => setIsUserModalOpen(false)}>
+        <div className="admin-modal-card hq-settings-card-frame cert-inspect-modal-width" onClick={(e) => e.stopPropagation()}>
+            <div className="settings-frame-header justify-between">
+                <div className="flex-cell-center gap-2">
+                    <User size={15} />
+                    <h3>Edit Profile & Roles</h3>
+                </div>
+                <button type="button" className="hq-alert-dismiss" onClick={() => setIsUserModalOpen(false)}>
+                    <X size={14} />
+                </button>
+            </div>
+
+            <div className="settings-frame-body custom-scroll">
+                <div className="admin-user-edit-header mb-3 flex-cell-center gap-2" style={{paddingBottom: '16px', borderBottom: '1px solid #e4e4e7', flexWrap: 'wrap'}}>
+                    {getProfileImageSrc(selectedUser.profilePic) ? (
+                        <img src={getProfileImageSrc(selectedUser.profilePic)} alt="avatar" style={{width:'48px', height:'48px', borderRadius:'12px', objectFit:'cover'}} />
+                    ) : (
+                        <div className="avatar-placeholder" style={{width:'48px', height:'48px', fontSize:'18px'}}>{(selectedUser.name || selectedUser.username || "U")[0].toUpperCase()}</div>
+                    )}
+                    <div style={{flex: 1, minWidth: '150px'}}>
+                        <h4 style={{margin: 0, fontSize: '16px'}}>{selectedUser.name}</h4>
+                        <span className="text-dim text-xs">@{selectedUser.username}</span>
+                    </div>
+
+                    <div className="flex-cell-center gap-2" style={{flexWrap: 'wrap'}}>
+                        {/* Host Access Permission Dropdown */}
+                        <div className="modern-role-selector">
+                            <Building2 size={14} className="m-role-icon" style={{color: selectedUser.isHostVerified ? '#16a34a' : '#71717a'}} />
+                            <select 
+                                className="m-role-select" 
+                                value={selectedUser.isHostVerified ? "true" : "false"} 
+                                onChange={(e) => handleVerifyHost(selectedUser.id, e.target.value === "true")}
+                                style={{ 
+                                    backgroundColor: selectedUser.isHostVerified ? 'rgba(22, 163, 74, 0.05)' : '#fff', 
+                                    color: selectedUser.isHostVerified ? '#16a34a' : '#18181b', 
+                                    borderColor: selectedUser.isHostVerified ? 'rgba(22, 163, 74, 0.2)' : '#e4e4e7'
+                                }}
+                            >
+                                <option value="false">No Hosting Access</option>
+                                <option value="true">Assessment Host</option>
+                            </select>
+                            <ChevronDown size={14} className="m-role-chevron" />
                         </div>
 
-                        <div className="settings-frame-body custom-scroll">
-                            <div className="admin-user-edit-header mb-3 flex-cell-center gap-2" style={{paddingBottom: '16px', borderBottom: '1px solid #e4e4e7'}}>
-                                {getProfileImageSrc(selectedUser.profilePic) ? (
-                                    <img src={getProfileImageSrc(selectedUser.profilePic)} alt="avatar" style={{width:'48px', height:'48px', borderRadius:'12px', objectFit:'cover'}} />
-                                ) : (
-                                    <div className="avatar-placeholder" style={{width:'48px', height:'48px', fontSize:'18px'}}>{(selectedUser.name || selectedUser.username || "U")[0].toUpperCase()}</div>
-                                )}
-                                <div style={{flex: 1}}>
-                                    <h4 style={{margin: 0, fontSize: '16px'}}>{selectedUser.name}</h4>
-                                    <span className="text-dim text-xs">@{selectedUser.username}</span>
-                                </div>
-                                <div className="modern-role-selector">
-                                    <ShieldCheck size={14} className="m-role-icon" />
-                                    <select 
-                                        className="m-role-select" 
-                                        value={selectedUser.role} 
-                                        onChange={(e) => handleRoleChange(selectedUser.id, e.target.value)}
-                                        style={{ backgroundColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.05)' : '#fff', color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#18181b', borderColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.2)' : '#e4e4e7'}}
-                                    >
-                                        <option value="USER">Standard User</option>
-                                        <option value="ADMIN">System Admin</option>
-                                    </select>
-                                    <ChevronDown size={14} className="m-role-chevron" />
-                                </div>
-                            </div>
-
-                            <form onSubmit={handleUserEditSubmit} className="hq-form-layout">
-                                <h4 className="settings-sub-heading">Primary Identity</h4>
-                                <div className="hq-form-row-twin">
-                                    <div className="hq-input-group">
-                                        <label>Full Name</label>
-                                        <input type="text" name="name" required value={selectedUser.name} onChange={handleUserInputChange} />
-                                    </div>
-                                    <div className="hq-input-group">
-                                        <label>Username</label>
-                                        <input type="text" name="username" required value={selectedUser.username} onChange={handleUserInputChange} />
-                                    </div>
-                                </div>
-
-                                <div className="hq-form-row-twin">
-                                    <div className="hq-input-group">
-                                        <label>Email Address</label>
-                                        <input type="email" name="email" required value={selectedUser.email} onChange={handleUserInputChange} />
-                                    </div>
-                                    <div className="hq-input-group">
-                                        <label>Phone Number</label>
-                                        <input type="tel" name="phone" value={selectedUser.phone} onChange={handleUserInputChange} placeholder="+91 98765 43210" />
-                                    </div>
-                                </div>
-
-                                <div className="hq-form-row-twin">
-                                    <div className="hq-input-group">
-                                        <label>Gender</label>
-                                        <select name="gender" value={selectedUser.gender} onChange={handleUserInputChange} className="hq-select-input">
-                                            <option value="">Select Gender</option>
-                                            <option value="Male">Male</option>
-                                            <option value="Female">Female</option>
-                                            <option value="Non-Binary">Non-Binary</option>
-                                            <option value="Prefer not to say">Prefer not to say</option>
-                                        </select>
-                                    </div>
-                                    <div className="hq-input-group">
-                                        <label>Date of Birth</label>
-                                        <input type="date" name="birthDate" value={selectedUser.birthDate || ""} onChange={handleUserInputChange} />
-                                    </div>
-                                </div>
-
-                                <div className="hq-input-group">
-                                    <label>Location</label>
-                                    <input type="text" name="location" value={selectedUser.location} onChange={handleUserInputChange} placeholder="e.g. Nashik, Maharashtra" />
-                                </div>
-
-                                {selectedUser.organizationDetails && (
-                                    <div className="org-details-box custom-scroll" style={{marginBottom: '16px'}}>
-                                        <span className="font-bold flex-cell-center gap-1 mb-1" style={{color:'#18181b'}}><Building2 size={13}/> Registered Organization Details:</span>
-                                        {selectedUser.organizationDetails}
-                                        <div style={{marginTop: '10px'}}>
-                                            {selectedUser.isHostVerified ? (
-                                                <span className="hq-badge status-resolved flex-cell-center gap-1"><ShieldCheck size={12}/> Verified Host</span>
-                                            ) : (
-                                                <span className="hq-badge status-pending flex-cell-center gap-1"><Clock size={12}/> Pending Approval</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-
-                                <h4 className="settings-sub-heading" style={{ marginTop: '16px' }}>Academic Background</h4>
-                                <div className="hq-form-row-twin">
-                                    <div className="hq-input-group">
-                                        <label>Institution / College</label>
-                                        <input type="text" name="institution" value={selectedUser.institution} onChange={handleUserInputChange} placeholder="e.g. K.K. Wagh Institute" />
-                                    </div>
-                                    <div className="hq-input-group">
-                                        <label>Degree / Course</label>
-                                        <input type="text" name="degree" value={selectedUser.degree} onChange={handleUserInputChange} placeholder="e.g. B.Tech Computer Engineering" />
-                                    </div>
-                                </div>
-
-                                <div className="hq-form-row-twin">
-                                    <div className="hq-input-group">
-                                        <label>Graduation Year</label>
-                                        <input type="number" name="graduationYear" value={selectedUser.graduationYear} onChange={handleUserInputChange} placeholder="2027" />
-                                    </div>
-                                    <div className="hq-input-group">
-                                        <label>Preferred Primary Language</label>
-                                        <select name="preferredLanguage" value={selectedUser.preferredLanguage} onChange={handleUserInputChange} className="hq-select-input">
-                                            <option value="JAVA">Java</option>
-                                            <option value="PYTHON">Python</option>
-                                            <option value="CPP">C++</option>
-                                            <option value="JAVASCRIPT">JavaScript</option>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div className="hq-input-group">
-                                    <label>Skills & Tech Stack (comma separated)</label>
-                                    <input type="text" name="skills" value={selectedUser.skills} onChange={handleUserInputChange} placeholder="Java, DSA, React, SQL" />
-                                </div>
-
-                                <div className="hq-input-group">
-                                    <label>Bio / About Me</label>
-                                    <textarea name="bio" rows="2" className="hq-textarea-input" value={selectedUser.bio} onChange={handleUserInputChange} placeholder="Brief user intro..." />
-                                </div>
-
-                                <h4 className="settings-sub-heading" style={{ marginTop: '12px' }}>Social Links</h4>
-                                <div className="hq-form-row-twin">
-                                    <div className="hq-input-group">
-                                        <label><Github size={12} className="inline-spacer"/>GitHub Profile URL</label>
-                                        <input type="url" name="githubUrl" value={selectedUser.githubUrl} onChange={handleUserInputChange} placeholder="https://github.com/username" />
-                                    </div>
-                                    <div className="hq-input-group">
-                                        <label><Linkedin size={12} className="inline-spacer"/>LinkedIn Profile URL</label>
-                                        <input type="url" name="linkedinUrl" value={selectedUser.linkedinUrl} onChange={handleUserInputChange} placeholder="https://linkedin.com/in/username" />
-                                    </div>
-                                </div>
-
-                                <div className="hq-input-group">
-                                    <label><Globe size={12} className="inline-spacer"/>Portfolio / Website URL</label>
-                                    <input type="url" name="portfolioUrl" value={selectedUser.portfolioUrl} onChange={handleUserInputChange} placeholder="https://yourportfolio.dev" />
-                                </div>
-
-                                <div className="hq-form-footer-action">
-                                    <button type="button" onClick={() => setIsUserModalOpen(false)} className="hq-discard-btn font-bold">Cancel</button>
-                                    <button type="submit" className="hq-submit-btn font-bold">Save Changes</button>
-                                </div>
-                            </form>
+                        {/* Existing Role Dropdown */}
+                        <div className="modern-role-selector">
+                            <ShieldCheck size={14} className="m-role-icon" style={{color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#71717a'}} />
+                            <select 
+                                className="m-role-select" 
+                                value={selectedUser.role} 
+                                onChange={(e) => handleRoleChange(selectedUser.id, e.target.value)}
+                                style={{ 
+                                    backgroundColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.05)' : '#fff', 
+                                    color: selectedUser.role === 'ADMIN' ? '#ef4444' : '#18181b', 
+                                    borderColor: selectedUser.role === 'ADMIN' ? 'rgba(239,68,68,0.2)' : '#e4e4e7'
+                                }}
+                            >
+                                <option value="USER">Standard User</option>
+                                <option value="ADMIN">System Admin</option>
+                            </select>
+                            <ChevronDown size={14} className="m-role-chevron" />
                         </div>
                     </div>
                 </div>
-            )}
 
+                <form onSubmit={handleUserEditSubmit} className="hq-form-layout">
+                    <h4 className="settings-sub-heading">Primary Identity</h4>
+                    <div className="hq-form-row-twin">
+                        <div className="hq-input-group">
+                            <label>Full Name</label>
+                            <input type="text" name="name" required value={selectedUser.name} onChange={handleUserInputChange} />
+                        </div>
+                        <div className="hq-input-group">
+                            <label>Username</label>
+                            <input type="text" name="username" required value={selectedUser.username} onChange={handleUserInputChange} />
+                        </div>
+                    </div>
+
+                    <div className="hq-form-row-twin">
+                        <div className="hq-input-group">
+                            <label>Email Address</label>
+                            <input type="email" name="email" required value={selectedUser.email} onChange={handleUserInputChange} />
+                        </div>
+                        <div className="hq-input-group">
+                            <label>Phone Number</label>
+                            <input type="tel" name="phone" value={selectedUser.phone} onChange={handleUserInputChange} placeholder="+91 98765 43210" />
+                        </div>
+                    </div>
+
+                    <div className="hq-form-row-twin">
+                        <div className="hq-input-group">
+                            <label>Gender</label>
+                            <select name="gender" value={selectedUser.gender} onChange={handleUserInputChange} className="hq-select-input">
+                                <option value="">Select Gender</option>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Non-Binary">Non-Binary</option>
+                                <option value="Prefer not to say">Prefer not to say</option>
+                            </select>
+                        </div>
+                        <div className="hq-input-group">
+                            <label>Date of Birth</label>
+                            <input type="date" name="birthDate" value={selectedUser.birthDate || ""} onChange={handleUserInputChange} />
+                        </div>
+                    </div>
+
+                    <div className="hq-input-group">
+                        <label>Location</label>
+                        <input type="text" name="location" value={selectedUser.location} onChange={handleUserInputChange} placeholder="e.g. Nashik, Maharashtra" />
+                    </div>
+
+                    {selectedUser.organizationDetails && (
+                        <div className="org-details-box custom-scroll" style={{marginBottom: '16px'}}>
+                            <span className="font-bold flex-cell-center gap-1 mb-1" style={{color:'#18181b'}}><Building2 size={13}/> Registered Organization Details:</span>
+                            {selectedUser.organizationDetails}
+                            <div style={{marginTop: '10px'}}>
+                                {selectedUser.isHostVerified ? (
+                                    <span className="hq-badge status-resolved flex-cell-center gap-1"><ShieldCheck size={12}/> Verified Host</span>
+                                ) : (
+                                    <span className="hq-badge status-pending flex-cell-center gap-1"><Clock size={12}/> Pending Approval</span>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    <h4 className="settings-sub-heading" style={{ marginTop: '16px' }}>Academic Background</h4>
+                    <div className="hq-form-row-twin">
+                        <div className="hq-input-group">
+                            <label>Institution / College</label>
+                            <input type="text" name="institution" value={selectedUser.institution} onChange={handleUserInputChange} placeholder="e.g. K.K. Wagh Institute" />
+                        </div>
+                        <div className="hq-input-group">
+                            <label>Degree / Course</label>
+                            <input type="text" name="degree" value={selectedUser.degree} onChange={handleUserInputChange} placeholder="e.g. B.Tech Computer Engineering" />
+                        </div>
+                    </div>
+
+                    <div className="hq-form-row-twin">
+                        <div className="hq-input-group">
+                            <label>Graduation Year</label>
+                            <input type="number" name="graduationYear" value={selectedUser.graduationYear} onChange={handleUserInputChange} placeholder="2027" />
+                        </div>
+                        <div className="hq-input-group">
+                            <label>Preferred Primary Language</label>
+                            <select name="preferredLanguage" value={selectedUser.preferredLanguage} onChange={handleUserInputChange} className="hq-select-input">
+                                <option value="JAVA">Java</option>
+                                <option value="PYTHON">Python</option>
+                                <option value="CPP">C++</option>
+                                <option value="JAVASCRIPT">JavaScript</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="hq-input-group">
+                        <label>Skills & Tech Stack (comma separated)</label>
+                        <input type="text" name="skills" value={selectedUser.skills} onChange={handleUserInputChange} placeholder="Java, DSA, React, SQL" />
+                    </div>
+
+                    <div className="hq-input-group">
+                        <label>Bio / About Me</label>
+                        <textarea name="bio" rows="2" className="hq-textarea-input" value={selectedUser.bio} onChange={handleUserInputChange} placeholder="Brief user intro..." />
+                    </div>
+
+                    <h4 className="settings-sub-heading" style={{ marginTop: '12px' }}>Social Links</h4>
+                    <div className="hq-form-row-twin">
+                        <div className="hq-input-group">
+                            <label><Github size={12} className="inline-spacer"/>GitHub Profile URL</label>
+                            <input type="url" name="githubUrl" value={selectedUser.githubUrl} onChange={handleUserInputChange} placeholder="https://github.com/username" />
+                        </div>
+                        <div className="hq-input-group">
+                            <label><Linkedin size={12} className="inline-spacer"/>LinkedIn Profile URL</label>
+                            <input type="url" name="linkedinUrl" value={selectedUser.linkedinUrl} onChange={handleUserInputChange} placeholder="https://linkedin.com/in/username" />
+                        </div>
+                    </div>
+
+                    <div className="hq-input-group">
+                        <label><Globe size={12} className="inline-spacer"/>Portfolio / Website URL</label>
+                        <input type="url" name="portfolioUrl" value={selectedUser.portfolioUrl} onChange={handleUserInputChange} placeholder="https://yourportfolio.dev" />
+                    </div>
+
+                    <div className="hq-form-footer-action">
+                        <button type="button" onClick={() => setIsUserModalOpen(false)} className="hq-discard-btn font-bold">Cancel</button>
+                        <button type="submit" className="hq-submit-btn font-bold">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+)}
             {/* TICKET INSPECTION & RESPONSE MODAL */}
             {selectedTicket && (
                 <div className="admin-modal-backdrop" onClick={() => setSelectedTicket(null)}>

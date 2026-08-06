@@ -270,10 +270,31 @@ function Dashboard() {
         if (picStr.startsWith("http")) return picStr;
         return `http://localhost:8080${picStr}`;
     };
-
+    
     // Live synced avatar from profileForm OR fallback to context
     const currentAvatarUrl = getProfileImageSrc(profileForm.profilePic || user?.profilePic);
-
+	
+	const refreshAuthUser = async () => {
+    const uid = getActiveUserId();
+    if (!uid) return;
+    try {
+        const res = await API.get(`/users/${uid}`);
+        if (res.data) {
+            const updatedUser = { ...user, ...res.data };
+            localStorage.setItem("user", JSON.stringify(updatedUser));
+            if (setUser) setUser(updatedUser);
+            // Also sync profile form state if needed
+            setProfileForm(prev => ({
+                ...prev,
+                isHostVerified: res.data.isHostVerified || false,
+                organizationDetails: res.data.organizationDetails || ""
+            }));
+        }
+    } catch (err) {
+        console.error("Failed to refresh user state", err);
+    }
+};
+	
     useEffect(() => {
         const uid = getActiveUserId();
         if (!uid) return; 
@@ -566,10 +587,12 @@ function Dashboard() {
         setIsSubmittingHostReq(true);
         try {
             const detailsString = `Company: ${hostReqForm.companyName}\nRole: ${hostReqForm.designation}\nCandidate Volume: ${hostReqForm.expectedVolume}\nWebsite: ${hostReqForm.websiteUrl}\nLinkedIn: ${hostReqForm.linkedIn}\nUse Case: ${hostReqForm.useCase}`;
-            const payload = { ...profileForm, organizationDetails: detailsString };
-            const res = await API.put(`/users/${uid}`, payload);
             
-            setProfileForm(prev => ({ ...prev, organizationDetails: res.data.organizationDetails }));
+            await API.post(`/users/${uid}/apply-host`, {
+                organizationDetails: detailsString
+            });
+            
+            setProfileForm(prev => ({ ...prev, organizationDetails: detailsString }));
             setContestMessage({ type: "success", text: "Verification request submitted! An admin will review your details." });
             setShowHostReqModal(false);
         } catch (err) {
@@ -1931,35 +1954,39 @@ function Dashboard() {
                                         <p>Participate in timed technical assessments, track invitations, or host custom coding challenges.</p>
                                     </div>
                                     <button
-                                        type="button"
-                                        className="hero-action-btn font-bold"
-                                        onClick={() => {
-                                            const isVerified = user?.isHostVerified || user?.role === 'ADMIN';
-                                            if (isVerified) {
-                                                setEditingContestId(null);
-                                                setWizardStep(1);
-                                                setContestForm({
-                                                    title: "",
-                                                    description: "",
-                                                    startTime: "",
-                                                    endTime: "",
-                                                    durationMinutes: 60,
-                                                    isPrivate: false,
-                                                    allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
-                                                    selectedProblemIds: [],
-                                                    customProblems: [],
-                                                    invitedEmailsList: []
-                                                });
-                                                setEmailDraft("");
-                                                setEmailDraftError("");
-                                                setShowCreateContestModal(true);
-                                            } else {
-                                                setShowHostReqModal(true);
-                                            }
-                                        }}
-                                    >
-                                        <Plus size={15} /> <span>Host New Assessment</span>
-                                    </button>
+    type="button"
+    className="hero-action-btn font-bold"
+    onClick={async () => {
+        await refreshAuthUser();
+
+        const freshUser = JSON.parse(localStorage.getItem("user") || "{}");
+        const isVerified = freshUser?.isHostVerified || freshUser?.role === 'ADMIN' || user?.isHostVerified || user?.role === 'ADMIN';
+
+        if (isVerified) {
+            setEditingContestId(null);
+            setWizardStep(1);
+            setContestForm({
+                title: "",
+                description: "",
+                startTime: "",
+                endTime: "",
+                durationMinutes: 60,
+                isPrivate: false,
+                allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
+                selectedProblemIds: [],
+                customProblems: [],
+                invitedEmailsList: []
+            });
+            setEmailDraft("");
+            setEmailDraftError("");
+            setShowCreateContestModal(true);
+        } else {
+            setShowHostReqModal(true);
+        }
+    }}
+>
+    <Plus size={15} /> <span>Host New Assessment</span>
+</button>
                                 </div>
 
                                 <div className="hq-action-bar">

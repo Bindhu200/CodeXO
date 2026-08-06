@@ -13,7 +13,6 @@ API.interceptors.request.use(
   (config) => {
     let token = localStorage.getItem("token");
 
-    // If there's no standalone token, check if it's hiding inside the user object
     if (!token || token === "undefined" || token === "null") {
       const userStr = localStorage.getItem("user");
       if (userStr && userStr !== "undefined") {
@@ -21,13 +20,12 @@ API.interceptors.request.use(
           const userObj = JSON.parse(userStr);
           token = userObj.token || userObj.jwt || userObj.accessToken || userObj.data?.token;
         } catch (e) {
-          // ignore parsing errors
+
         }
       }
     }
 
-    // ONLY attach the header if we found an actual, real token string.
-    // If your backend uses HttpOnly cookies, leaving this blank allows the cookie to do the work!
+
     if (token && token !== "undefined" && token !== "null") {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -50,7 +48,6 @@ API.interceptors.response.use(
       localStorage.removeItem("user");
       localStorage.removeItem("token");
       
-      // Add a slight delay before kicking the user out so we can actually read the console error!
       if (window.location.pathname !== "/login") {
         setTimeout(() => {
             window.location.href = "/login";

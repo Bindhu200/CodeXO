@@ -33,4 +33,5 @@ public class UpdateUserDto {
     private String degree;
     private Integer graduationYear;
     private String skills;
+    private String organizationDetails;
 }

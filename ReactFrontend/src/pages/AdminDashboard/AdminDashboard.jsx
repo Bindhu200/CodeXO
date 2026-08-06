@@ -271,12 +271,13 @@ function AdminDashboard() {
                 const leadRes = await API.get(`/leaderboard?sortBy=${leaderboardSort}`);
                 setLeaderboard(extractArray(leadRes.data));
                 
-                const [usersRes, problemsRes, contestsRes, certsRes, supportRes] = await Promise.all([
+                const [usersRes, problemsRes, contestsRes, certsRes, supportRes, hostReqRes] = await Promise.all([
                     API.get("/admin/users").catch(() => ({ data: [] })),
                     API.get("/admin/problems").catch(() => ({ data: [] })),
                     API.get("/contests").catch(() => ({ data: [] })),
                     API.get("/certificates/admin/all").catch(() => ({ data: [] })),
-                    API.get("/support/admin/all").catch(() => ({ data: [] }))
+                    API.get("/support/admin/all").catch(() => ({ data: [] })),
+                    API.get("/admin/host-requests").catch(() => ({ data: [] }))
                 ]);
                 
                 setUsers(extractArray(usersRes.data));
@@ -284,6 +285,7 @@ function AdminDashboard() {
                 setContests(extractArray(contestsRes.data));
                 setCertificates(extractArray(certsRes.data));
                 setTickets(extractArray(supportRes.data));
+                setHostRequests(extractArray(hostReqRes.data));
             } else if (activeTab === "manage" || activeTab === "testcases" || activeTab === "contests" || activeTab === "create") {
                 let fetchedProblems = [];
                 try {
@@ -319,7 +321,6 @@ function AdminDashboard() {
             } else if (activeTab === "certificates") {
                 const certRes = await API.get("/certificates/admin/all");
                 setCertificates(extractArray(certRes.data));
-                // FIX: Removed the /api prefix here!
                 const courseRes = await API.get("/courses").catch(() => ({ data: [] }));
                 setCourses(extractArray(courseRes.data));
             } else if (activeTab === "support") {

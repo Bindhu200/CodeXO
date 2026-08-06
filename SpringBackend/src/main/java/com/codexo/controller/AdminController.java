@@ -89,10 +89,23 @@ public class AdminController {
     }
 
     @GetMapping("/host-requests")
-    public ResponseEntity<List<UserDto>> getPendingHostRequests() {
-        List<UserDto> pendingRequests = userRepository.findAll().stream()
-                .filter(u -> u.getOrganizationDetails() != null && !u.isHostVerified())
-                .map(u -> userService.getUserById(u.getId()))
+    public ResponseEntity<List<Map<String, Object>>> getPendingHostRequests() {
+        List<Map<String, Object>> pendingRequests = userRepository.findAll().stream()
+                .filter(u -> !u.isHostVerified() 
+                          && u.getOrganizationDetails() != null 
+                          && !u.getOrganizationDetails().isBlank())
+                .map(u -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("id", u.getId());
+                    map.put("username", u.getUsername());
+                    map.put("email", u.getEmail());
+                    map.put("fullName", u.getFullName());
+                    map.put("name", u.getFullName());
+                    map.put("profilePic", u.getProfilePic());
+                    map.put("organizationDetails", u.getOrganizationDetails());
+                    map.put("isHostVerified", u.isHostVerified());
+                    return map;
+                })
                 .collect(Collectors.toList());
         return ResponseEntity.ok(pendingRequests);
     }

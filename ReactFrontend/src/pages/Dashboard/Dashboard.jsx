@@ -1548,6 +1548,7 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap"><CheckCircle2 size={18} /></div>
                                 </div>
+                                <span className="card-subtext">Algorithmic Challenges</span>
                                 <div className="card-breakdown">
                                     <span><span className="dot bg-easy"></span> Easy: {solvedCategories.EASY}</span>
                                     <span><span className="dot bg-medium"></span> Med: {solvedCategories.MEDIUM}</span>
@@ -1563,6 +1564,7 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap"><Gauge size={18} /></div>
                                 </div>
+                                <span className="card-subtext">Submissions Precision</span>
                                 <div className="card-breakdown">
                                     <span><span className="dot bg-live"></span> {submissions.length} Total Submissions</span>
                                 </div>
@@ -1576,6 +1578,7 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap"><Trophy size={18} /></div>
                                 </div>
+                                <span className="card-subtext">Leaderboard Standing</span>
                                 <div className="card-breakdown">
                                     <span><span className="dot bg-admin"></span> Top 5% Global Percentile</span>
                                 </div>
@@ -1589,6 +1592,7 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.08)' }}><Sparkles size={18} /></div>
                                 </div>
+                                <span className="card-subtext">Points & Experience</span>
                                 <div className="card-breakdown">
                                     <span><span className="dot bg-purple"></span> Points Milestone Active</span>
                                 </div>
@@ -1598,12 +1602,13 @@ function Dashboard() {
                                 <div className="card-inner">
                                     <div className="card-info">
                                         <span className="card-lbl">Top Language</span>
-                                        <h3 className="card-val" style={{fontSize: '18px', marginTop: '2px'}}>{topLanguage}</h3>
+                                        <h3 className="card-val" style={{fontSize: '20px', marginTop: '2px'}}>{topLanguage}</h3>
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.08)' }}><Code2 size={18} /></div>
                                 </div>
+                                <span className="card-subtext">Primary Runtime Stack</span>
                                 <div className="card-breakdown">
-                                    <span><span className="dot bg-medium"></span> Primary Runtime Stack</span>
+                                    <span><span className="dot bg-medium"></span> Most Used Compiler</span>
                                 </div>
                             </div>
 
@@ -1615,6 +1620,7 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#ec4899', backgroundColor: 'rgba(236, 72, 153, 0.08)' }}><Award size={18} /></div>
                                 </div>
+                                <span className="card-subtext">Earned Achievements</span>
                                 <div className="card-breakdown">
                                     <span><span className="dot bg-pink"></span> Verified Credentials</span>
                                 </div>
@@ -1628,6 +1634,7 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.08)' }}><ClipboardList size={18} /></div>
                                 </div>
+                                <span className="card-subtext">Contests & Arenas</span>
                                 <div className="card-breakdown">
                                     <span><span className="dot bg-blue"></span> Contest Engine</span>
                                 </div>
@@ -1641,6 +1648,7 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#64748b', backgroundColor: 'rgba(100, 116, 139, 0.08)' }}><Terminal size={18} /></div>
                                 </div>
+                                <span className="card-subtext">Code Runs Executed</span>
                                 <div className="card-breakdown">
                                     <span><span className="dot bg-user"></span> Code Judge Executions</span>
                                 </div>
@@ -1916,12 +1924,22 @@ function Dashboard() {
                                                     />
                                                 ))}
                                             </div>
-                                            <div className="lang-legend-grid">
+                                            <div className="lang-progress-list">
                                                 {sortedLanguages.map((item, idx) => (
-                                                    <div key={item.lang} className="lang-legend-item">
-                                                        <span className={`lang-dot lang-color-${idx % 5}`} />
-                                                        <span className="lang-name font-bold">{item.lang}</span>
-                                                        <span className="lang-pct font-mono">{item.count} ({item.percentage}%)</span>
+                                                    <div key={item.lang} className="lang-progress-item">
+                                                        <div className="lang-progress-header">
+                                                            <div className="lang-name-wrap">
+                                                                <span className={`lang-dot lang-color-${idx % 5}`} />
+                                                                <span>{item.lang}</span>
+                                                            </div>
+                                                            <span className="lang-pct-badge">{item.count} ({item.percentage}%)</span>
+                                                        </div>
+                                                        <div className="lang-bar-track">
+                                                            <div
+                                                                className={`lang-bar-fill lang-color-${idx % 5}`}
+                                                                style={{ width: `${item.percentage}%` }}
+                                                            />
+                                                        </div>
                                                     </div>
                                                 ))}
                                             </div>

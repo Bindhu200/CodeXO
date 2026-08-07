@@ -2288,8 +2288,9 @@ function AdminDashboard() {
                                             </div>
                                         </div>
                                     </div>
+                                </div>
 
-                                    {/* EXECUTIVE SIGNATURE & CERTIFICATION SEAL */}
+                                {/* EXECUTIVE SIGNATURE & CERTIFICATION SEAL */}
                                     <div className="report-signature-block">
                                         <div className="seal-left">
                                             <div className="cxo-seal-disc">
@@ -2307,7 +2308,6 @@ function AdminDashboard() {
                                             <span className="signatory-title">Executive System Administrator</span>
                                         </div>
                                     </div>
-                                </div>
 
                                 <div className="page-footer-watermark">
                                     <span>CodeXO System Telemetry • Page 2 of 2</span>
@@ -3192,26 +3192,26 @@ function AdminDashboard() {
                                         const isApproved = Boolean(req.isHostVerified || req.hostVerified);
                                         return (
                                             <div key={req.id || idx} className="hq-table-row layout-grid-host-requests row-animate-in" style={{ "--row-index": idx }}>
-                                                <div className="font-semibold text-dark cell-aligned text-ellipsis flex-cell-center gap-2">
+                                                <div className="font-bold text-dark cell-aligned text-ellipsis flex-cell-center gap-2">
                                                     {getProfileImageSrc(req.profilePic) ? (
-                                                        <img src={getProfileImageSrc(req.profilePic)} alt="avatar" style={{width:'28px', height:'28px', borderRadius:'50%', objectFit:'cover'}} />
+                                                        <img src={getProfileImageSrc(req.profilePic)} alt="avatar" style={{width:'32px', height:'32px', borderRadius:'50%', objectFit:'cover', flexShrink:0}} />
                                                     ) : (
-                                                        <span className="hq-mini-avatar" style={{width:'28px', height:'28px', fontSize:'12px'}}>{(req.fullName || req.name || req.username || "U")[0].toUpperCase()}</span>
+                                                        <span className="hq-mini-avatar" style={{width:'32px', height:'32px', fontSize:'13px', flexShrink:0}}>{(req.fullName || req.name || req.username || "U")[0].toUpperCase()}</span>
                                                     )}
-                                                    <span className="text-ellipsis">{req.fullName || req.name || req.username}</span>
+                                                    <span className="text-ellipsis font-bold" style={{fontSize: '13.5px'}}>{req.fullName || req.name || req.username}</span>
                                                 </div>
                                                 <div className="cell-aligned user-meta-cell">
-                                                    <span className="font-bold text-dark">@{req.username}</span>
+                                                    <span className="font-bold text-dark" style={{fontSize: '13px'}}>@{req.username}</span>
                                                     <span className="text-dim text-xs text-ellipsis">{req.email}</span>
                                                 </div>
                                                 <div className="cell-aligned">
                                                     {isApproved ? (
-                                                        <span className="hq-badge state-solved flex-cell-center gap-1" style={{ fontSize: '11px', padding: '3px 10px' }}>
-                                                            <ShieldCheck size={12} className="text-green-600" /> Host Granted
+                                                        <span className="hq-badge state-solved flex-cell-center gap-1" style={{ fontSize: '11px', padding: '4px 10px' }}>
+                                                            <ShieldCheck size={13} className="text-emerald" /> Host Granted
                                                         </span>
                                                     ) : (
-                                                        <span className="hq-badge state-attempted flex-cell-center gap-1" style={{ fontSize: '11px', padding: '3px 10px' }}>
-                                                            <Clock size={12} className="text-amber-600" /> Pending
+                                                        <span className="hq-badge state-attempted flex-cell-center gap-1" style={{ fontSize: '11px', padding: '4px 10px' }}>
+                                                            <Clock size={13} className="text-amber" /> Pending
                                                         </span>
                                                     )}
                                                 </div>
@@ -4925,9 +4925,9 @@ function AdminDashboard() {
                             </button>
                         </div>
 
-                        <div className="settings-frame-body custom-scroll">
+                        <div className="settings-frame-body inspect-modal-body custom-scroll">
                             {/* CANDIDATE HERO */}
-                            <div className="inspect-candidate-hero mb-4">
+                            <div className="inspect-candidate-hero">
                                 {getProfileImageSrc(selectedHostInspectModal.profilePic) ? (
                                     <img src={getProfileImageSrc(selectedHostInspectModal.profilePic)} alt="Candidate Profile" className="inspect-candidate-avatar" />
                                 ) : (

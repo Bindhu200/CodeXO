@@ -122,7 +122,13 @@ function AdminDashboard() {
     
     const [activeTab, setActiveTab] = useState("metrics");
     const [userRoleFilter, setUserRoleFilter] = useState("ALL"); 
-    const [certSubTab, setCertSubTab] = useState("ALL"); 
+    const [certSubTab, setCertSubTab] = useState("COURSES"); 
+    const [courseAttempts, setCourseAttempts] = useState([]);
+    const [attemptSearch, setAttemptSearch] = useState("");
+    const [attemptCourseFilter, setAttemptCourseFilter] = useState("ALL");
+    const [attemptStatusFilter, setAttemptStatusFilter] = useState("ALL");
+    const [attemptSortKey, setAttemptSortKey] = useState("attemptedAt");
+    const [attemptSortDir, setAttemptSortDir] = useState("desc");
 
     const [selectedHostInspectModal, setSelectedHostInspectModal] = useState(null);
     const [hostReqSearch, setHostReqSearch] = useState("");
@@ -352,10 +358,12 @@ function AdminDashboard() {
                     setHostRequests([]);
                 }
             } else if (activeTab === "certificates") {
-                const certRes = await API.get("/certificates/admin/all");
+                const certRes = await API.get("/certificates/admin/all").catch(() => ({ data: [] }));
                 setCertificates(extractArray(certRes.data));
                 const courseRes = await API.get("/courses").catch(() => ({ data: [] }));
                 setCourses(extractArray(courseRes.data));
+                const attemptsRes = await API.get("/courses/admin/attempts").catch(() => ({ data: [] }));
+                setCourseAttempts(extractArray(attemptsRes.data));
             } else if (activeTab === "support") {
                 try {
                     const tktRes = await API.get("/support/admin/all");
@@ -1246,6 +1254,79 @@ function AdminDashboard() {
         if (av > bv) return certSortDir === "asc" ? 1 : -1;
         return 0;
     }), [filteredCertificates, certSortKey, certSortDir]);
+
+    const filteredAttempts = useMemo(() => courseAttempts.filter((a) => {
+        const query = attemptSearch.trim().toLowerCase();
+        const matchesQuery = !query || 
+            a.username?.toLowerCase().includes(query) ||
+            a.userEmail?.toLowerCase().includes(query) ||
+            a.courseTitle?.toLowerCase().includes(query) ||
+            a.courseSkill?.toLowerCase().includes(query);
+
+        const matchesCourse = attemptCourseFilter === "ALL" || 
+            a.courseTitle === attemptCourseFilter || 
+            String(a.courseId) === String(attemptCourseFilter);
+
+        const matchesStatus = attemptStatusFilter === "ALL" || 
+            (attemptStatusFilter === "PASSED" && a.passed) || 
+            (attemptStatusFilter === "FAILED" && !a.passed);
+
+        return matchesQuery && matchesCourse && matchesStatus;
+    }), [courseAttempts, attemptSearch, attemptCourseFilter, attemptStatusFilter]);
+
+    const sortedAttempts = useMemo(() => [...filteredAttempts].sort((a, b) => {
+        if (!attemptSortKey) return 0;
+        let av, bv;
+        if (attemptSortKey === "attemptedAt") {
+            av = new Date(a.attemptedAt || 0).getTime();
+            bv = new Date(b.attemptedAt || 0).getTime();
+        } else if (attemptSortKey === "scorePercent") {
+            av = a.scorePercent || 0;
+            bv = b.scorePercent || 0;
+        } else if (attemptSortKey === "username") {
+            av = (a.username || "").toLowerCase();
+            bv = (b.username || "").toLowerCase();
+        } else if (attemptSortKey === "courseTitle") {
+            av = (a.courseTitle || "").toLowerCase();
+            bv = (b.courseTitle || "").toLowerCase();
+        } else {
+            av = (a[attemptSortKey] || "").toString().toLowerCase();
+            bv = (b[attemptSortKey] || "").toString().toLowerCase();
+        }
+        if (av < bv) return attemptSortDir === "asc" ? -1 : 1;
+        if (av > bv) return attemptSortDir === "asc" ? 1 : -1;
+        return 0;
+    }), [filteredAttempts, attemptSortKey, attemptSortDir]);
+
+    const handleAttemptSort = (key) => {
+        if (attemptSortKey === key) {
+            setAttemptSortDir(prev => prev === "asc" ? "desc" : "asc");
+        } else {
+            setAttemptSortKey(key);
+            setAttemptSortDir("desc");
+        }
+    };
+
+    const exportAttemptsCSV = () => {
+        const headers = [
+            { label: "Attempt ID", key: "id" },
+            { label: "Candidate Handle", key: "username" },
+            { label: "Candidate Email", key: "userEmail" },
+            { label: "Course Title", key: "courseTitle" },
+            { label: "Course Skill", key: "courseSkill" },
+            { label: "Score %", key: "scorePercent" },
+            { label: "Correct Count", key: "correctCount" },
+            { label: "Total Questions", key: "totalQuestions" },
+            { label: "Pass Status", key: "passedText" },
+            { label: "Attempt Date", key: "attemptedAtFormatted" }
+        ];
+        const rows = sortedAttempts.map(a => ({
+            ...a,
+            passedText: a.passed ? "PASSED" : "FAILED",
+            attemptedAtFormatted: new Date(a.attemptedAt).toLocaleString()
+        }));
+        downloadCSV("candidate_course_attempts.csv", headers, rows);
+    };
 
     const filteredLeaderboardByLang = leaderboard.filter(r => {
         if (leaderboardLangFilter === "ALL") return true;
@@ -3256,13 +3337,13 @@ function AdminDashboard() {
                         <div className="hq-view-header-clean flex-row-header">
                             <div>
                                 <h2>Certifications & Courses Hub</h2>
-                                <p>Inspect administrative verification ledgers or build interactive Certification Courses for students.</p>
+                                <p>Manage certification courses, inspect candidate attempt performance ledgers, and issue verifiable credentials.</p>
                             </div>
                             <button
                                 aria-label="Refresh Data"
                                 className={`hq-icon-refresh-btn ${loading ? "spinning" : ""}`}
                                 onClick={fetchTabSpecificData}
-                                title="Refresh certifications dataset"
+                                title="Refresh dataset"
                                 type="button"
                             >
                                 <RefreshCw size={13} />
@@ -3273,13 +3354,6 @@ function AdminDashboard() {
                             <span className="pill-group-title"><Award size={13} /> Section:</span>
                             <button
                                 type="button"
-                                className={`hq-topic-pill font-bold ${certSubTab === "ALL" ? "active" : ""}`}
-                                onClick={() => setCertSubTab("ALL")}
-                            >
-                                <span>Platform Issued Credentials ({certificates.length})</span>
-                            </button>
-                            <button
-                                type="button"
                                 className={`hq-topic-pill font-bold ${certSubTab === "COURSES" ? "active" : ""}`}
                                 onClick={() => setCertSubTab("COURSES")}
                             >
@@ -3287,8 +3361,29 @@ function AdminDashboard() {
                             </button>
                             <button
                                 type="button"
+                                className={`hq-topic-pill font-bold ${certSubTab === "ATTEMPTS" ? "active" : ""}`}
+                                onClick={() => setCertSubTab("ATTEMPTS")}
+                            >
+                                <span>Candidate Attempts ({courseAttempts.length})</span>
+                            </button>
+                            <button
+                                type="button"
+                                className={`hq-topic-pill font-bold ${certSubTab === "ALL" ? "active" : ""}`}
+                                onClick={() => setCertSubTab("ALL")}
+                            >
+                                <span>Issued Credentials ({certificates.length})</span>
+                            </button>
+                            <button
+                                type="button"
                                 className={`hq-topic-pill font-bold ${certSubTab === "CREATE_COURSE" ? "active" : ""}`}
-                                onClick={() => setCertSubTab("CREATE_COURSE")}
+                                onClick={() => {
+                                    setEditingCourseId(null);
+                                    setCourseForm({
+                                        title: "", description: "", skill: "JAVA", isActive: true,
+                                        questions: [{ questionText: "", options: ["", "", "", ""], correctOptionIndex: 0 }]
+                                    });
+                                    setCertSubTab("CREATE_COURSE");
+                                }}
                             >
                                 <span>+ Create Course</span>
                             </button>
@@ -3301,6 +3396,328 @@ function AdminDashboard() {
                             </button>
                         </div>
 
+                        {/* SUB-TAB: CERTIFICATION COURSES GRID */}
+                        {certSubTab === "COURSES" && (
+                            <div className="animate-view-entry">
+                                <div className="analytics-summary-grid mb-4">
+                                    <div className="metric-card-box total-solved-box">
+                                        <div className="card-inner">
+                                            <div className="card-info">
+                                                <span className="card-lbl">Active Courses</span>
+                                                <h3 className="card-val">{courses.length}</h3>
+                                            </div>
+                                            <div className="card-icon-wrap"><BookOpen size={18} /></div>
+                                        </div>
+                                        <span className="card-subtext">Published Certifications</span>
+                                    </div>
+
+                                    <div className="metric-card-box rank-box">
+                                        <div className="card-inner">
+                                            <div className="card-info">
+                                                <span className="card-lbl">Total Questions</span>
+                                                <h3 className="card-val">
+                                                    {courses.reduce((acc, c) => acc + (c.questions?.length || 0), 0)}
+                                                </h3>
+                                            </div>
+                                            <div className="card-icon-wrap"><FileText size={18} /></div>
+                                        </div>
+                                        <span className="card-subtext">MCQs Across All Courses</span>
+                                    </div>
+
+                                    <div className="metric-card-box accuracy-box">
+                                        <div className="card-inner">
+                                            <div className="card-info">
+                                                <span className="card-lbl">Candidate Attempts</span>
+                                                <h3 className="card-val">{courseAttempts.length}</h3>
+                                            </div>
+                                            <div className="card-icon-wrap"><Users size={18} /></div>
+                                        </div>
+                                        <span className="card-subtext">Total Quiz Submissions</span>
+                                    </div>
+                                </div>
+
+                                {courses.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <BookOpen size={32} />
+                                        <p>No active certification courses available right now. Build one under "+ Create Course"!</p>
+                                    </div>
+                                ) : (
+                                    <div className="contests-cards-grid">
+                                        {courses.map(course => {
+                                            const courseAttemptsList = courseAttempts.filter(a => a.courseId === course.id || a.courseTitle === course.title);
+                                            const coursePassedCount = courseAttemptsList.filter(a => a.passed).length;
+                                            const coursePassRate = courseAttemptsList.length > 0 
+                                                ? Math.round((coursePassedCount / courseAttemptsList.length) * 100) 
+                                                : 0;
+
+                                            return (
+                                                <div key={course.id} className="asm-card">
+                                                    <div className="asm-card-top-accent" style={{ background: 'linear-gradient(90deg, #3b82f6, #8b5cf6)' }} />
+                                                    <div className="contest-card-header">
+                                                        <div className="contest-status-pills">
+                                                            <span className="hq-badge state-solved"><CheckCircle2 size={12} className="inline-spacer"/> Auto-Certificate</span>
+                                                            <span className="diff-pill med-pill">{course.skill}</span>
+                                                        </div>
+                                                        <h3 className="contest-title">{course.title}</h3>
+                                                    </div>
+                                                    <p className="contest-description">{course.description || "Test your knowledge with multiple-choice questions."}</p>
+                                                    
+                                                    <div className="contest-meta-info" style={{ marginTop: '10px' }}>
+                                                        <div className="meta-info-row font-bold"><BookOpen size={13} /> <span>{course.questions?.length || 0} Questions</span></div>
+                                                        <div className="meta-info-row font-bold"><Award size={13} /> <span>70% Passing Threshold</span></div>
+                                                    </div>
+
+                                                    {/* PERFORMANCE METRICS BOX */}
+                                                    <div style={{
+                                                        marginTop: '10px',
+                                                        padding: '10px',
+                                                        backgroundColor: '#f8fafc',
+                                                        borderRadius: '8px',
+                                                        border: '1px solid #e2e8f0',
+                                                        display: 'grid',
+                                                        gridTemplateColumns: 'repeat(3, 1fr)',
+                                                        textAlign: 'center',
+                                                        fontSize: '11px'
+                                                    }}>
+                                                        <div>
+                                                            <span style={{ color: '#64748b', display: 'block', fontWeight: 600 }}>Attempts</span>
+                                                            <strong style={{ color: '#0f172a', fontSize: '13px' }}>{courseAttemptsList.length}</strong>
+                                                        </div>
+                                                        <div>
+                                                            <span style={{ color: '#64748b', display: 'block', fontWeight: 600 }}>Passed</span>
+                                                            <strong style={{ color: '#16a34a', fontSize: '13px' }}>{coursePassedCount}</strong>
+                                                        </div>
+                                                        <div>
+                                                            <span style={{ color: '#64748b', display: 'block', fontWeight: 600 }}>Pass Rate</span>
+                                                            <strong style={{ color: '#2563eb', fontSize: '13px' }}>
+                                                                {courseAttemptsList.length > 0 ? `${coursePassRate}%` : 'N/A'}
+                                                            </strong>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* ADMIN ACTIONS */}
+                                                    <div className="contest-card-footer" style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #e4e4e7' }}>
+                                                        <div className="flex-cell-center gap-2 w-full justify-between">
+                                                            <button 
+                                                                type="button" 
+                                                                className="playground-icon-btn font-bold edit-tint" 
+                                                                onClick={() => handleEditCourse(course)}
+                                                            >
+                                                                <Edit3 size={13} /> Edit
+                                                            </button>
+                                                            <button 
+                                                                type="button" 
+                                                                className="playground-icon-btn font-bold text-blue" 
+                                                                style={{ color: '#2563eb' }}
+                                                                onClick={() => {
+                                                                    setAttemptCourseFilter(course.title);
+                                                                    setCertSubTab("ATTEMPTS");
+                                                                }}
+                                                            >
+                                                                <Eye size={13} /> Performance
+                                                            </button>
+                                                            <button 
+                                                                type="button" 
+                                                                className="playground-icon-btn font-bold delete-tint" 
+                                                                onClick={() => { setCourseToDelete(course.id); setIsDeleteCourseModalOpen(true); }}
+                                                            >
+                                                                <Trash2 size={13} /> Delete
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* SUB-TAB: CANDIDATE PERFORMANCE & ATTEMPTS TABLE */}
+                        {certSubTab === "ATTEMPTS" && (
+                            <div className="animate-view-entry">
+                                <div className="analytics-summary-grid mb-4">
+                                    <div className="metric-card-box total-solved-box">
+                                        <div className="card-inner">
+                                            <div className="card-info">
+                                                <span className="card-lbl">Total Attempts</span>
+                                                <h3 className="card-val">{courseAttempts.length}</h3>
+                                            </div>
+                                            <div className="card-icon-wrap"><Users size={18} /></div>
+                                        </div>
+                                        <span className="card-subtext">All Candidate Submissions</span>
+                                    </div>
+
+                                    <div className="metric-card-box accuracy-box">
+                                        <div className="card-inner">
+                                            <div className="card-info">
+                                                <span className="card-lbl">Passed Attempts</span>
+                                                <h3 className="card-val" style={{ color: '#16a34a' }}>
+                                                    {courseAttempts.filter(a => a.passed).length}
+                                                </h3>
+                                            </div>
+                                            <div className="card-icon-wrap"><CheckCircle2 size={18} /></div>
+                                        </div>
+                                        <span className="card-subtext">Score $\ge$ 70% Achieved</span>
+                                    </div>
+
+                                    <div className="metric-card-box rank-box">
+                                        <div className="card-inner">
+                                            <div className="card-info">
+                                                <span className="card-lbl">Failed Attempts</span>
+                                                <h3 className="card-val" style={{ color: '#ef4444' }}>
+                                                    {courseAttempts.filter(a => !a.passed).length}
+                                                </h3>
+                                            </div>
+                                            <div className="card-icon-wrap"><XCircle size={18} /></div>
+                                        </div>
+                                        <span className="card-subtext">Below 70% Threshold</span>
+                                    </div>
+                                </div>
+
+                                <div className="hq-action-bar">
+                                    <div className="hq-search-wrapper">
+                                        <Search size={15} className="search-tint" />
+                                        <input
+                                            type="text"
+                                            placeholder="Search by candidate handle, email, or course..."
+                                            value={attemptSearch}
+                                            onChange={(e) => setAttemptSearch(e.target.value)}
+                                        />
+                                        {attemptSearch && (
+                                            <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setAttemptSearch("")} type="button">
+                                                <X size={13} />
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <div className="hq-input-group mb-0" style={{ width: '200px' }}>
+                                        <select
+                                            className="hq-select-input font-bold"
+                                            value={attemptCourseFilter}
+                                            onChange={(e) => setAttemptCourseFilter(e.target.value)}
+                                        >
+                                            <option value="ALL">All Courses</option>
+                                            {courses.map(c => (
+                                                <option key={c.id} value={c.title}>{c.title}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div className="hq-pill-scroll custom-scroll-h mb-0">
+                                        {[
+                                            { key: "ALL", label: "All Statuses" },
+                                            { key: "PASSED", label: "Passed Only" },
+                                            { key: "FAILED", label: "Failed Only" }
+                                        ].map(item => (
+                                            <button
+                                                type="button"
+                                                key={item.key}
+                                                className={`hq-topic-pill font-bold ${attemptStatusFilter === item.key ? "active" : ""}`}
+                                                onClick={() => setAttemptStatusFilter(item.key)}
+                                            >
+                                                <span>{item.label}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <button className="hq-export-btn" type="button" onClick={exportAttemptsCSV} title="Export candidate attempts to CSV">
+                                        <Download size={13} className="inline-spacer" /> Export CSV
+                                    </button>
+
+                                    <span className="hq-result-count">
+                                        Showing {sortedAttempts.length} of {courseAttempts.length} attempts
+                                    </span>
+                                </div>
+
+                                <div className="hq-table-card">
+                                    <div className="hq-table-header layout-grid-admin-course-attempts">
+                                        <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("username")}>
+                                            Candidate Handle <SortIcon active={attemptSortKey === "username"} dir={attemptSortDir} />
+                                        </button>
+                                        <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("courseTitle")}>
+                                            Course Title <SortIcon active={attemptSortKey === "courseTitle"} dir={attemptSortDir} />
+                                        </button>
+                                        <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("scorePercent")}>
+                                            Score Achieved <SortIcon active={attemptSortKey === "scorePercent"} dir={attemptSortDir} />
+                                        </button>
+                                        <div className="cell-aligned">Assessment Status</div>
+                                        <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("attemptedAt")}>
+                                            Attempt Date <SortIcon active={attemptSortKey === "attemptedAt"} dir={attemptSortDir} />
+                                        </button>
+                                    </div>
+
+                                    <div className="table-body-scroll custom-scroll">
+                                        {loading ? (
+                                            <SkeletonRows columns={5} template="layout-grid-admin-course-attempts" />
+                                        ) : sortedAttempts.length === 0 ? (
+                                            <div className="hq-empty-state">
+                                                <Users size={26} />
+                                                <p>No candidate attempt history matching your filters.</p>
+                                            </div>
+                                        ) : (
+                                            sortedAttempts.map((attempt, idx) => (
+                                                <div key={attempt.id || idx} className="hq-table-row layout-grid-admin-course-attempts row-animate-in" style={{ "--row-index": idx }}>
+                                                    <div className="cell-aligned user-meta-cell">
+                                                        <div className="flex-cell-center gap-2">
+                                                            <span className="avatar-placeholder micro-avatar">
+                                                                {attempt.username?.charAt(0).toUpperCase() || "U"}
+                                                            </span>
+                                                            <div>
+                                                                <strong className="text-dark font-semibold">{attempt.username}</strong>
+                                                                <span className="text-dim text-xs block">{attempt.userEmail}</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="font-bold text-dark cell-aligned flex-cell-center gap-2">
+                                                        <span className="diff-pill med-pill micro-badge" style={{ fontSize: '10px' }}>
+                                                            {attempt.courseSkill || 'COURSE'}
+                                                        </span>
+                                                        <span>{attempt.courseTitle}</span>
+                                                    </div>
+
+                                                    <div className="cell-aligned font-bold hq-mono-metric">
+                                                        <span style={{ color: attempt.passed ? '#16a34a' : '#ef4444', fontSize: '14px' }}>
+                                                            {attempt.scorePercent}%
+                                                        </span>
+                                                        <span className="text-dim text-xs ml-1">
+                                                            ({attempt.correctCount}/{attempt.totalQuestions})
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="cell-aligned">
+                                                        <span className={`hq-badge ${attempt.passed ? 'state-solved' : 'state-attempted'}`}>
+                                                            {attempt.passed ? (
+                                                                <><CheckCircle2 size={11} className="inline-spacer" /> PASSED</>
+                                                            ) : (
+                                                                <><XCircle size={11} className="inline-spacer" /> FAILED</>
+                                                            )}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="cell-aligned hq-mono-metric text-dim cert-date-cell">
+                                                        <Calendar size={13} className="cert-date-icon" />
+                                                        <div className="cert-date-stacked">
+                                                            <span className="cert-date-part">
+                                                                {new Date(attempt.attemptedAt).toLocaleDateString()}
+                                                            </span>
+                                                            <span className="cert-time-part">
+                                                                {new Date(attempt.attemptedAt).toLocaleTimeString([], {
+                                                                    hour: '2-digit', minute: '2-digit', second: '2-digit'
+                                                                })}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* SUB-TAB: PLATFORM ISSUED CREDENTIALS */}
                         {certSubTab === "ALL" && (
                             <div className="animate-view-entry">
                                 <div className="analytics-summary-grid">
@@ -3433,60 +3850,7 @@ function AdminDashboard() {
                             </div>
                         )}
 
-                        {certSubTab === "COURSES" && (
-                            <div className="animate-view-entry">
-                                {courses.length === 0 ? (
-                                    <div className="hq-empty-state">
-                                        <BookOpen size={32} />
-                                        <p>No active courses available right now. Build one under "+ Create Course"!</p>
-                                    </div>
-                                ) : (
-                                    <div className="contests-cards-grid">
-                                        {courses.map(course => (
-                                            <div key={course.id} className="asm-card">
-                                                <div className="asm-card-top-accent" style={{ background: 'linear-gradient(90deg, #3b82f6, #8b5cf6)' }} />
-                                                <div className="contest-card-header">
-                                                    <div className="contest-status-pills">
-                                                        <span className="hq-badge state-solved"><CheckCircle2 size={12} className="inline-spacer"/> Auto-Certificate</span>
-                                                        <span className="diff-pill med-pill">{course.skill}</span>
-                                                    </div>
-                                                    <h3 className="contest-title">{course.title}</h3>
-                                                </div>
-                                                <p className="contest-description">{course.description || "Test your knowledge with multiple-choice questions."}</p>
-                                                <div className="contest-meta-info" style={{ marginTop: '10px' }}>
-                                                    <div className="meta-info-row font-bold"><BookOpen size={13} /> <span>{course.questions?.length || 0} Questions</span></div>
-                                                    <div className="meta-info-row font-bold"><Award size={13} /> <span>Requires 70% to pass</span></div>
-                                                </div>
-
-                                                {/* ADMIN ACTIONS: Edit and Delete */}
-                                                <div className="contest-card-footer" style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #e4e4e7' }}>
-                                                    <div className="flex-cell-center gap-2">
-                                                        <button 
-                                                            type="button" 
-                                                            aria-label="Edit Course"
-                                                            className="playground-icon-btn font-bold edit-tint" 
-                                                            onClick={() => handleEditCourse(course)}
-                                                        >
-                                                            <Edit3 size={13} /> Edit Course
-                                                        </button>
-                                                        <button 
-                                                            type="button" 
-                                                            aria-label="Delete Course"
-                                                            className="playground-icon-btn font-bold delete-tint" 
-                                                            onClick={() => { setCourseToDelete(course.id); setIsDeleteCourseModalOpen(true); }}
-                                                        >
-                                                            <Trash2 size={13} /> Delete
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
+                        {/* SUB-TAB: CREATE / EDIT COURSE BUILDER */}
                         {certSubTab === "CREATE_COURSE" && (
                             <div className="hq-settings-card-frame animate-view-entry">
                                 <form onSubmit={handleCreateCourseSubmit} className="settings-frame-body hq-form-layout">

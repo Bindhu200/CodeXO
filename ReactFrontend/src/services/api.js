@@ -87,6 +87,7 @@ export const askChatBot = (question) => API.post("/chat/ask", { question });
 // Course & MCQ Endpoints
 export const fetchActiveCourses = () => API.get("/courses");
 export const fetchCourseById = (id) => API.get(`/courses/${id}`);
+export const fetchAdminCourseAttempts = () => API.get("/courses/admin/attempts");
 export const submitCourseQuiz = (courseId, userAnswersMap) => 
   API.post(`/courses/${courseId}/submit`, userAnswersMap);
 

@@ -1,5 +1,6 @@
 package com.codexo.controller;
 
+import com.codexo.dto.CourseAttemptDto;
 import com.codexo.entity.Course;
 import com.codexo.service.CourseService;
 import org.springframework.http.ResponseEntity;
@@ -7,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -30,6 +32,12 @@ public class CourseController {
         return ResponseEntity.ok(courseService.getCourseById(id));
     }
 
+    @GetMapping("/admin/attempts")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    public ResponseEntity<List<CourseAttemptDto>> getAllCourseAttempts() {
+        return ResponseEntity.ok(courseService.getAllCourseAttempts());
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
     public ResponseEntity<Course> createCourse(@RequestBody Course course) {
@@ -39,15 +47,22 @@ public class CourseController {
     @PostMapping("/{id}/submit")
     public ResponseEntity<Map<String, Object>> submitQuiz(
             @PathVariable Long id, 
-            @RequestBody Map<Long, Integer> userAnswers,
+            @RequestBody(required = false) Map<String, Object> rawAnswers,
             Authentication authentication) {
         
-        boolean passed = courseService.evaluateQuiz(id, authentication.getName(), userAnswers);
-        
-        return ResponseEntity.ok(Map.of(
-                "passed", passed,
-                "message", passed ? "Congratulations! You passed the course." : "You did not meet the 70% passing threshold. Try again!"
-        ));
+        Map<Long, Integer> userAnswers = new HashMap<>();
+        if (rawAnswers != null) {
+            for (Map.Entry<String, Object> entry : rawAnswers.entrySet()) {
+                try {
+                    Long questionId = Long.parseLong(entry.getKey());
+                    Integer selectedOption = Integer.parseInt(entry.getValue().toString());
+                    userAnswers.put(questionId, selectedOption);
+                } catch (Exception ignored) {}
+            }
+        }
+
+        Map<String, Object> evalResult = courseService.evaluateQuizDetails(id, authentication.getName(), userAnswers);
+        return ResponseEntity.ok(evalResult);
     }
     
     @PutMapping("/{id}")

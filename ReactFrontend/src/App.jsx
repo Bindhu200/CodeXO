@@ -12,6 +12,7 @@ const AdminDashboard = lazy(() => import("./pages/AdminDashboard/AdminDashboard"
 const ProblemWorkspace = lazy(() => import("./pages/ProblemWorkspace/ProblemWorkspace"));
 const ContestWorkspace = lazy(() => import("./pages/ContestWorkspace/ContestWorkspace"));
 const ContestLobby = lazy(() => import("./pages/ContestLobby/ContestLobby"));
+const CourseQuestions = lazy(() => import("./pages/CourseQuestions/CourseQuestions"));
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { isAuthenticated, user, loading } = useAuth();
@@ -110,6 +111,7 @@ function AppRoutes() {
         <Route path="/problem/:id" element={<ProtectedRoute><ProblemWorkspace /></ProtectedRoute>} />
         <Route path="/contest/:id/lobby" element={<ProtectedRoute><ContestLobby /></ProtectedRoute>} />
         <Route path="/contest/:id/workspace" element={<ProtectedRoute><ContestWorkspace /></ProtectedRoute>} />
+        <Route path="/course/:id" element={<ProtectedRoute><CourseQuestions /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminDashboard /></ProtectedRoute>} />
         
         <Route path="/certificate/verify/:hash" element={<PublicCertificateVerify />} />

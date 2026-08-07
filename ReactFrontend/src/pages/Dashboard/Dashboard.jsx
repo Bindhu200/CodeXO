@@ -3106,10 +3106,14 @@ function Dashboard() {
                                             
                                             return (
                                             <div key={course.id} className="asm-card">
-                                                <div className="asm-card-top-accent" style={{ background: 'linear-gradient(90deg, #3b82f6, #8b5cf6)' }} />
+                                                <div className="asm-card-top-accent" style={{ background: isClaimed ? 'linear-gradient(90deg, #16a34a, #22c55e)' : 'linear-gradient(90deg, #3b82f6, #8b5cf6)' }} />
                                                 <div className="contest-card-header">
                                                     <div className="contest-status-pills">
-                                                        <span className="hq-badge state-solved"><CheckCircle2 size={12} className="inline-spacer"/> Auto-Certificate</span>
+                                                        {isClaimed ? (
+                                                            <span className="hq-badge state-solved font-bold"><CheckCircle2 size={12} className="inline-spacer"/> Certified</span>
+                                                        ) : (
+                                                            <span className="hq-badge state-unsolved font-bold"><Award size={12} className="inline-spacer"/> Available</span>
+                                                        )}
                                                         <span className="diff-pill med-pill">{course.skill}</span>
                                                     </div>
                                                     <h3 className="contest-title">{course.title}</h3>
@@ -3121,22 +3125,22 @@ function Dashboard() {
                                                         <BookOpen size={13} /> <span>{course.questions?.length || 0} Questions</span>
                                                     </div>
                                                     <div className="meta-info-row font-bold">
-                                                        <Award size={13} /> <span>Requires 70% to pass</span>
+                                                        <Award size={13} /> <span>70% Passing Threshold</span>
                                                     </div>
                                                 </div>
 
-                                                <div className="contest-card-footer">
-                                                    {isClaimed ? (
-                                                        <span className="hq-badge state-solved font-bold w-full flex-cell-center justify-center py-2"><Check size={13} className="inline-spacer"/> Course Completed</span>
-                                                    ) : (
-                                                        <button 
-                                                            className="hq-submit-btn font-bold flex-cell-center gap-1 justify-center"
-                                                            style={{ width: '100%' }}
-                                                            onClick={() => navigate(`/course/${course.id}`)}
-                                                        >
-                                                            <Play size={14} fill="currentColor" /> Start Certification
-                                                        </button>
-                                                    )}
+                                                <div className="contest-card-footer" style={{ marginTop: 'auto', paddingTop: '12px' }}>
+                                                    <button 
+                                                        className="hq-submit-btn font-bold flex-cell-center gap-1 justify-center"
+                                                        style={{ width: '100%', background: isClaimed ? 'linear-gradient(135deg, #2563eb, #1d4ed8)' : undefined }}
+                                                        onClick={() => navigate(`/course/${course.id}`)}
+                                                    >
+                                                        {isClaimed ? (
+                                                            <><RotateCcw size={14} /> Re-attempt Assessment</>
+                                                        ) : (
+                                                            <><Play size={14} fill="currentColor" /> Attempt Certification</>
+                                                        )}
+                                                    </button>
                                                 </div>
                                             </div>
                                         )})}

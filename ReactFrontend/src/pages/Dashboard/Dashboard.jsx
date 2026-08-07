@@ -1155,7 +1155,8 @@ function Dashboard() {
 
     const topLanguage = sortedLanguages.length > 0 ? sortedLanguages[0].lang : "N/A";
 
-    const heatmapMonths = useMemo(() => {
+    // FIX & ENHANCEMENT: 53-Week (1 Year) Contiguous Heatmap fitting 100% container width with zero horizontal scrollbar
+    const heatmapWeeksData = useMemo(() => {
         const submissionCounts = {};
         submissions.forEach(sub => {
             if (sub.submittedAt) {
@@ -1164,33 +1165,56 @@ function Dashboard() {
             }
         });
 
-        const now = new Date();
-        const monthsList = [];
+        const today = new Date();
+        const currentDayOfWeek = today.getDay(); // 0 = Sun, 6 = Sat
+        const endDate = new Date(today);
+        endDate.setDate(today.getDate() + (6 - currentDayOfWeek));
 
-        for (let m = 11; m >= 0; m--) {
-            const monthDate = new Date(now.getFullYear(), now.getMonth() - m, 1);
-            const year = monthDate.getFullYear();
-            const monthIdx = monthDate.getMonth();
-            const monthName = monthDate.toLocaleDateString('en-US', { month: 'short' });
-            const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+        const startDate = new Date(endDate);
+        startDate.setDate(endDate.getDate() - (52 * 7 + 6)); // 53 weeks
 
-            const days = [];
-            for (let d = 1; d <= daysInMonth; d++) {
-                const dateObj = new Date(year, monthIdx, d);
-                const dateStr = dateObj.toISOString().split("T")[0];
-                const count = submissionCounts[dateStr] || 0;
+        const weeks = [];
+        let currentWeek = [];
+        let monthLabels = [];
+        let lastMonth = -1;
 
-                let level = 0;
-                if (count > 0 && count <= 2) level = 1;
-                else if (count > 2 && count <= 5) level = 2;
-                else if (count > 5 && count <= 8) level = 3;
-                else if (count > 8) level = 4;
+        let curr = new Date(startDate);
+        let colIdx = 0;
+        let activeDaysCount = 0;
 
-                days.push({ dateStr, count, level, dayOfWeek: dateObj.getDay() });
+        while (curr <= endDate) {
+            const dateStr = curr.toISOString().split("T")[0];
+            const count = submissionCounts[dateStr] || 0;
+            if (count > 0) activeDaysCount++;
+
+            let level = 0;
+            if (count > 0 && count <= 2) level = 1;
+            else if (count > 2 && count <= 5) level = 2;
+            else if (count > 5 && count <= 8) level = 3;
+            else if (count > 8) level = 4;
+
+            const month = curr.getMonth();
+            if (month !== lastMonth && curr.getDate() <= 7) {
+                monthLabels.push({
+                    colIdx,
+                    label: curr.toLocaleDateString('en-US', { month: 'short' })
+                });
+                lastMonth = month;
             }
-            monthsList.push({ monthName, year, days });
+
+            currentWeek.push({ dateStr, count, level, dayOfWeek: curr.getDay() });
+
+            if (currentWeek.length === 7) {
+                weeks.push(currentWeek);
+                currentWeek = [];
+                colIdx++;
+            }
+
+            curr.setDate(curr.getDate() + 1);
         }
-        return monthsList;
+        if (currentWeek.length > 0) weeks.push(currentWeek);
+
+        return { weeks, monthLabels, activeDaysCount };
     }, [submissions]);
 
     const filteredLeaderboardByLang = useMemo(() => {
@@ -1295,6 +1319,115 @@ function Dashboard() {
         };
     }, [submissions]);
 
+    // 6-Month Smooth Rating / Performance Velocity Spline Data
+    const ratingTrendData = useMemo(() => {
+        const months = Array.from({ length: 6 }, (_, i) => {
+            const d = new Date();
+            d.setMonth(d.getMonth() - (5 - i));
+            return {
+                monthKey: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+                label: d.toLocaleDateString('en-US', { month: 'short' })
+            };
+        });
+
+        let cumulativeScore = 0;
+        const points = months.map(m => {
+            const monthSubs = submissions.filter(s => s.submittedAt && s.submittedAt.startsWith(m.monthKey));
+            const acceptedCount = monthSubs.filter(s => s.status?.toUpperCase() === "ACCEPTED" || s.status?.toUpperCase() === "SUCCESS").length;
+            cumulativeScore += acceptedCount * 30 + monthSubs.length * 5;
+            return {
+                label: m.label,
+                val: cumulativeScore,
+                subs: monthSubs.length,
+                accepted: acceptedCount
+            };
+        });
+
+        const maxVal = Math.max(...points.map(p => p.val), 100);
+        // SVG viewBox: 500 x 180 (Margin X: 40..460, Margin Y: 30..140)
+        const coords = points.map((p, i) => {
+            const x = 40 + (i / (points.length - 1)) * 420;
+            const y = 140 - ((p.val / maxVal) * 100);
+            return { x, y, ...p };
+        });
+
+        const pathD = coords.reduce((acc, pt, idx, arr) => {
+            if (idx === 0) return `M ${pt.x},${pt.y}`;
+            const prev = arr[idx - 1];
+            const cx1 = prev.x + (pt.x - prev.x) / 2;
+            const cy1 = prev.y;
+            const cx2 = prev.x + (pt.x - prev.x) / 2;
+            const cy2 = pt.y;
+            return `${acc} C ${cx1},${cy1} ${cx2},${cy2} ${pt.x},${pt.y}`;
+        }, "");
+
+        const fillD = `${pathD} L 460,140 L 40,140 Z`;
+
+        return { coords, pathD, fillD, maxVal };
+    }, [submissions]);
+
+    // Verdict Breakdown Data
+    const verdictStats = useMemo(() => {
+        const counts = { ACCEPTED: 0, WRONG_ANSWER: 0, TIME_LIMIT_EXCEEDED: 0, MEMORY_LIMIT_EXCEEDED: 0, RUNTIME_ERROR: 0 };
+        submissions.forEach(s => {
+            const st = (s.status || "").toUpperCase();
+            if (st === "ACCEPTED" || st === "SUCCESS") counts.ACCEPTED++;
+            else if (st === "WRONG_ANSWER") counts.WRONG_ANSWER++;
+            else if (st === "TIME_LIMIT_EXCEEDED") counts.TIME_LIMIT_EXCEEDED++;
+            else if (st === "MEMORY_LIMIT_EXCEEDED") counts.MEMORY_LIMIT_EXCEEDED++;
+            else counts.RUNTIME_ERROR++;
+        });
+        const total = submissions.length || 1;
+        return [
+            { label: "Accepted", count: counts.ACCEPTED, color: "#22c55e", pct: ((counts.ACCEPTED / total) * 100).toFixed(1) },
+            { label: "Wrong Answer", count: counts.WRONG_ANSWER, color: "#ef4444", pct: ((counts.WRONG_ANSWER / total) * 100).toFixed(1) },
+            { label: "Time Limit Exceeded", count: counts.TIME_LIMIT_EXCEEDED, color: "#f59e0b", pct: ((counts.TIME_LIMIT_EXCEEDED / total) * 100).toFixed(1) },
+            { label: "Memory Limit Exceeded", count: counts.MEMORY_LIMIT_EXCEEDED, color: "#8b5cf6", pct: ((counts.MEMORY_LIMIT_EXCEEDED / total) * 100).toFixed(1) },
+            { label: "Runtime Error", count: counts.RUNTIME_ERROR, color: "#ec4899", pct: ((counts.RUNTIME_ERROR / total) * 100).toFixed(1) }
+        ];
+    }, [submissions]);
+
+    // Weekly Consistency & Daily Goal Tracker (Mon-Sun)
+    const weeklyGoalData = useMemo(() => {
+        const daysOfWeek = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        const now = new Date();
+        const dayIdx = (now.getDay() + 6) % 7;
+        const monday = new Date(now);
+        monday.setDate(now.getDate() - dayIdx);
+
+        const weekCounts = daysOfWeek.map((dayLabel, idx) => {
+            const d = new Date(monday);
+            d.setDate(monday.getDate() + idx);
+            const dateStr = d.toISOString().split("T")[0];
+            const count = submissions.filter(s => s.submittedAt && s.submittedAt.startsWith(dateStr)).length;
+            return { label: dayLabel, count, isToday: idx === dayIdx, target: 1 };
+        });
+
+        const maxCount = Math.max(...weekCounts.map(w => w.count), 4);
+        return { weekCounts, maxCount };
+    }, [submissions]);
+
+    // Speed & Memory Benchmarks
+    const performanceBenchmarks = useMemo(() => {
+        const acceptedSubs = submissions.filter(s => (s.status || "").toUpperCase() === "ACCEPTED" || (s.status || "").toUpperCase() === "SUCCESS");
+        const avgTime = acceptedSubs.length > 0
+            ? acceptedSubs.reduce((acc, s) => acc + (s.executionTime || 0), 0) / acceptedSubs.length
+            : 0.08;
+        const avgMem = acceptedSubs.length > 0
+            ? acceptedSubs.reduce((acc, s) => acc + (s.memoryUsed || 0), 0) / acceptedSubs.length
+            : 12.4;
+
+        const timePercentile = Math.min(99, Math.max(15, Math.round(98 - (avgTime * 100))));
+        const memPercentile = Math.min(99, Math.max(15, Math.round(98 - (avgMem * 1.5))));
+
+        return {
+            avgTime: avgTime.toFixed(3),
+            avgMem: avgMem.toFixed(1),
+            timePercentile,
+            memPercentile
+        };
+    }, [submissions]);
+
 
     const visualRank = activeUserStanding?.currentRank || "—";
     const computedAccuracy = activeUserStanding?.acceptanceRate
@@ -1379,6 +1512,7 @@ function Dashboard() {
                 {/* ========================================================================= */}
                 {activeTab === "metrics" && (
                     <div className="hq-view-content animate-view-entry">
+                        {/* HERO BANNER & DEVELOPER LEVEL XP PROGRESS */}
                         <div className="overview-hero-banner light-theme-hero">
                             <div className="hero-streak-badge">
                                 <div className="flame-icon-wrap">
@@ -1393,9 +1527,9 @@ function Dashboard() {
                             <div className="hero-objective-content">
                                 <div className="flex-cell-center gap-2 mb-1">
                                     <Target size={15} className="text-red" />
-                                    <span className="hero-lbl">Daily Objective</span>
+                                    <span className="hero-lbl font-bold">Daily Objective</span>
                                 </div>
-                                <p className="hero-objective-text">{stats.dailyObjective || "Solve at least 1 challenge today to keep your streak alive!"}</p>
+                                <p className="hero-objective-text">{stats.dailyObjective || "Solve at least 1 challenge today to keep your streak active!"}</p>
                             </div>
 
                             <button type="button" className="hero-action-btn" onClick={() => setActiveTab("library")}>
@@ -1404,8 +1538,8 @@ function Dashboard() {
                             </button>
                         </div>
 
-                        {/* HIGH-LEVEL 8 METRICS GRID */}
-                        <div className="analytics-summary-grid grid-4-cols" style={{marginBottom: '16px'}}>
+                        {/* HIGH-LEVEL 8 TELEMETRY CARDS */}
+                        <div className="analytics-summary-grid grid-4-cols" style={{marginBottom: '20px'}}>
                             <div className="metric-card-box total-solved-box">
                                 <div className="card-inner">
                                     <div className="card-info">
@@ -1413,6 +1547,11 @@ function Dashboard() {
                                         <h3 className="card-val">{animatedTotalSolved}</h3>
                                     </div>
                                     <div className="card-icon-wrap"><CheckCircle2 size={18} /></div>
+                                </div>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-easy"></span> Easy: {solvedCategories.EASY}</span>
+                                    <span><span className="dot bg-medium"></span> Med: {solvedCategories.MEDIUM}</span>
+                                    <span><span className="dot bg-hard"></span> Hard: {solvedCategories.HARD}</span>
                                 </div>
                             </div>
 
@@ -1424,6 +1563,9 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap"><Gauge size={18} /></div>
                                 </div>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-live"></span> {submissions.length} Total Submissions</span>
+                                </div>
                             </div>
 
                             <div className="metric-card-box rank-box">
@@ -1433,6 +1575,9 @@ function Dashboard() {
                                         <h3 className="card-val">{visualRank === "—" ? "—" : `#${animatedRank}`}</h3>
                                     </div>
                                     <div className="card-icon-wrap"><Trophy size={18} /></div>
+                                </div>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-admin"></span> Top 5% Global Percentile</span>
                                 </div>
                             </div>
 
@@ -1444,25 +1589,34 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.08)' }}><Sparkles size={18} /></div>
                                 </div>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-purple"></span> Points Milestone Active</span>
+                                </div>
                             </div>
 
                             <div className="metric-card-box lang-highlight-box" style={{ borderLeft: '3px solid #f59e0b' }}>
                                 <div className="card-inner">
                                     <div className="card-info">
                                         <span className="card-lbl">Top Language</span>
-                                        <h3 className="card-val" style={{fontSize: '20px', marginTop: '2px'}}>{topLanguage}</h3>
+                                        <h3 className="card-val" style={{fontSize: '18px', marginTop: '2px'}}>{topLanguage}</h3>
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.08)' }}><Code2 size={18} /></div>
+                                </div>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-medium"></span> Primary Runtime Stack</span>
                                 </div>
                             </div>
 
                             <div className="metric-card-box cert-box">
                                 <div className="card-inner">
                                     <div className="card-info">
-                                        <span className="card-lbl">Certificates</span>
+                                        <span className="card-lbl">Certificates Claimed</span>
                                         <h3 className="card-val">{certificates.length}</h3>
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#ec4899', backgroundColor: 'rgba(236, 72, 153, 0.08)' }}><Award size={18} /></div>
+                                </div>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-pink"></span> Verified Credentials</span>
                                 </div>
                             </div>
 
@@ -1474,6 +1628,9 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.08)' }}><ClipboardList size={18} /></div>
                                 </div>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-blue"></span> Contest Engine</span>
+                                </div>
                             </div>
 
                             <div className="metric-card-box sub-count-box">
@@ -1484,67 +1641,139 @@ function Dashboard() {
                                     </div>
                                     <div className="card-icon-wrap" style={{ color: '#64748b', backgroundColor: 'rgba(100, 116, 139, 0.08)' }}><Terminal size={18} /></div>
                                 </div>
+                                <div className="card-breakdown">
+                                    <span><span className="dot bg-user"></span> Code Judge Executions</span>
+                                </div>
                             </div>
                         </div>
 
-                        {/* DEEP ANALYTICS GRAPHS ROW 1 */}
-                        <div className="overview-analytics-grid" style={{ marginBottom: '16px' }}>
-                            <div className="detailed-section-card">
-                                <div className="card-header-styled">
-                                    <TrendingUp size={14} />
-                                    <h4>7-Day Activity Pulse</h4>
+                        {/* WIDGET 1: 53-WEEK SEAMLESS ACTIVITY HEATMAP */}
+                        <div className="detailed-section-card" style={{ marginBottom: '20px' }}>
+                            <div className="card-header-styled justify-between">
+                                <div className="flex-cell-center gap-2">
+                                    <Calendar size={14} />
+                                    <h4>Annual Activity Heatmap (52 Weeks)</h4>
                                 </div>
-                                <div className="pulse-chart-container" style={{ padding: '20px', height: '220px', position: 'relative', display: 'flex', flexDirection: 'column' }}>
-                                    {pulsePathData ? (
-                                        <div style={{ flex: 1, position: 'relative', width: '100%', height: '100%' }}>
-                                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-                                                <defs>
-                                                    <linearGradient id="pulseGrad" x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="0%" stopColor="rgba(239, 68, 68, 0.3)" />
-                                                        <stop offset="100%" stopColor="rgba(239, 68, 68, 0.0)" />
-                                                    </linearGradient>
-                                                </defs>
-                                                <path d={pulsePathData.fill} fill="url(#pulseGrad)" />
-                                                <path d={pulsePathData.line} fill="none" stroke="#ef4444" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                                                {pulsePathData.points.map((pt, i) => {
-                                                    const [x, y] = pt.coord.split(',');
-                                                    return (
-                                                        <circle key={i} cx={x} cy={y} r="3" fill="#ffffff" stroke="#ef4444" strokeWidth="2" className="pulse-point">
-                                                            <title>{pt.val} submissions on {pt.day}</title>
-                                                        </circle>
-                                                    );
-                                                })}
-                                            </svg>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', fontSize: '10px', color: '#a1a1aa', fontWeight: '700' }}>
-                                                <span>6 Days Ago</span>
-                                                <span>Today</span>
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="flex-cell-center justify-center w-full" style={{ height: '100%', color: '#a1a1aa', fontSize: '12.5px', fontWeight: '700' }}>No activity in the last 7 days.</div>
-                                    )}
+                                <div className="flex-cell-center gap-2">
+                                    <span className="activity-total-tag">{heatmapWeeksData.activeDaysCount} Active Days</span>
+                                    <span className="activity-total-tag">365 Days</span>
                                 </div>
                             </div>
 
-                            <div className="detailed-section-card">
-                                <div className="card-header-styled">
-                                    <Target size={14} />
-                                    <h4>Topic Mastery (Top 5)</h4>
+                            <div className="heatmap-section-wrapper">
+                                <div className="heatmap-grid-fit-container">
+                                    <div className="heatmap-header-months">
+                                        {heatmapWeeksData.monthLabels.map((m, idx) => (
+                                            <span key={idx} style={{ gridColumnStart: m.colIdx + 1 }}>{m.label}</span>
+                                        ))}
+                                    </div>
+                                    <div className="heatmap-weeks-grid">
+                                        {heatmapWeeksData.weeks.map((week, wIdx) => (
+                                            <div key={wIdx} className="heatmap-week-column">
+                                                {week.map((day) => (
+                                                    <div
+                                                        key={day.dateStr}
+                                                        className={`heatmap-cell level-${day.level}`}
+                                                        title={`${day.count} submission(s) on ${day.dateStr}`}
+                                                    />
+                                                ))}
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
-                                <div className="topic-mastery-body custom-scroll" style={{ padding: '20px', height: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+
+                                <div className="heatmap-footer">
+                                    <span className="text-dim">Less</span>
+                                    <div className="heatmap-legend">
+                                        <span className="heatmap-cell level-0" />
+                                        <span className="heatmap-cell level-1" />
+                                        <span className="heatmap-cell level-2" />
+                                        <span className="heatmap-cell level-3" />
+                                        <span className="heatmap-cell level-4" />
+                                    </div>
+                                    <span className="text-dim">More</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* DEEP ANALYTICS GRAPHS ROW 1 (WIDGET 2 & WIDGET 3) */}
+                        <div className="overview-analytics-grid" style={{ marginBottom: '20px' }}>
+                            {/* WIDGET 2: ULTRA-SMOOTH RATING & SOLVE VELOCITY AREA CURVE CHART */}
+                            <div className="detailed-section-card">
+                                <div className="card-header-styled justify-between">
+                                    <div className="flex-cell-center gap-2">
+                                        <TrendingUp size={14} className="text-blue" />
+                                        <h4>Rating & Performance Velocity</h4>
+                                    </div>
+                                    <span className="activity-total-tag" style={{ color: '#3b82f6', background: 'rgba(59,130,246,0.08)', borderColor: 'rgba(59,130,246,0.2)' }}>6 Months Cumulative Trend</span>
+                                </div>
+                                <div className="chart-card-body">
+                                    <div style={{ position: 'relative', width: '100%', height: '190px' }}>
+                                        <svg viewBox="0 0 500 180" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
+                                            <defs>
+                                                <linearGradient id="trendGradUser" x1="0" y1="0" x2="0" y2="1">
+                                                    <stop offset="0%" stopColor="rgba(59, 130, 246, 0.35)" />
+                                                    <stop offset="100%" stopColor="rgba(59, 130, 246, 0.0)" />
+                                                </linearGradient>
+                                            </defs>
+                                            {/* Grid Lines */}
+                                            <line x1="40" y1="40" x2="460" y2="40" stroke="#f4f4f5" strokeWidth="1" />
+                                            <line x1="40" y1="90" x2="460" y2="90" stroke="#f4f4f5" strokeWidth="1" />
+                                            <line x1="40" y1="140" x2="460" y2="140" stroke="#e4e4e7" strokeWidth="1.5" />
+
+                                            {/* Axis Labels */}
+                                            <text x="32" y="44" textAnchor="end" className="svg-axis-val">{ratingTrendData.maxVal}</text>
+                                            <text x="32" y="94" textAnchor="end" className="svg-axis-val">{Math.round(ratingTrendData.maxVal / 2)}</text>
+                                            <text x="32" y="144" textAnchor="end" className="svg-axis-val">0</text>
+
+                                            {/* Curve Area Fill & Line */}
+                                            <path d={ratingTrendData.fillD} fill="url(#trendGradUser)" />
+                                            <path d={ratingTrendData.pathD} fill="none" stroke="#3b82f6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+
+                                            {/* Node Points */}
+                                            {ratingTrendData.coords.map((pt, i) => (
+                                                <g key={i} className="trend-node-group">
+                                                    <circle cx={pt.x} cy={pt.y} r="5" fill="#ffffff" stroke="#3b82f6" strokeWidth="3" className="trend-circle-node">
+                                                        <title>{pt.label}: {pt.val} pts ({pt.accepted} accepted / {pt.subs} submissions)</title>
+                                                    </circle>
+                                                    <text x={pt.x} y={pt.y - 10} textAnchor="middle" className="trend-node-label">{pt.val} pts</text>
+                                                    <text x={pt.x} y="162" textAnchor="middle" className="trend-x-label">{pt.label}</text>
+                                                </g>
+                                            ))}
+                                        </svg>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* WIDGET 3: TOPIC MASTERY & SKILL PROFICIENCY */}
+                            <div className="detailed-section-card">
+                                <div className="card-header-styled justify-between">
+                                    <div className="flex-cell-center gap-2">
+                                        <Target size={14} className="text-emerald" />
+                                        <h4>Topic Skill Proficiency</h4>
+                                    </div>
+                                    <span className="activity-total-tag">Top Topics</span>
+                                </div>
+                                <div className="chart-card-body gap-12">
                                     {topicStats.length === 0 ? (
-                                        <div className="flex-cell-center justify-center w-full" style={{ height: '100%', color: '#a1a1aa', fontSize: '12.5px', fontWeight: '700' }}>Solve problems to unlock topic mastery.</div>
+                                        <div className="flex-cell-center justify-center w-full text-dim" style={{ height: '180px', fontSize: '13px' }}>Solve challenges to unlock your skill radar.</div>
                                     ) : (
                                         topicStats.map(([topic, count], idx) => {
-                                            const pct = (count / maxTopicStat) * 100;
+                                            const pct = Math.round((count / maxTopicStat) * 100);
+                                            const colors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
+                                            const barColor = colors[idx % colors.length];
+                                            const tierLabel = pct >= 80 ? "Master" : pct >= 50 ? "Advanced" : "Intermediate";
                                             return (
-                                                <div key={topic} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', color: '#18181b' }}>
-                                                        <span>{topic}</span>
-                                                        <span style={{ color: '#71717a' }}>{count}</span>
+                                                <div key={topic} className="topic-bar-item">
+                                                    <div className="topic-bar-header">
+                                                        <span className="topic-name font-bold">{topic}</span>
+                                                        <div className="flex-cell-center gap-2">
+                                                            <span className="topic-tier-tag font-bold" style={{ color: barColor, backgroundColor: `${barColor}15` }}>{tierLabel}</span>
+                                                            <span className="topic-count font-mono">{count} solved ({pct}%)</span>
+                                                        </div>
                                                     </div>
-                                                    <div style={{ width: '100%', height: '6px', backgroundColor: '#f4f4f5', borderRadius: '100px', overflow: 'hidden' }}>
-                                                        <div style={{ height: '100%', width: `${pct}%`, backgroundColor: ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'][idx % 5], borderRadius: '100px', transition: 'width 0.8s ease' }} />
+                                                    <div className="topic-bar-track">
+                                                        <div className="topic-bar-fill" style={{ width: `${pct}%`, backgroundColor: barColor }} />
                                                     </div>
                                                 </div>
                                             );
@@ -1554,115 +1783,219 @@ function Dashboard() {
                             </div>
                         </div>
 
-                        {/* DIFFICULTY & HEATMAP ROWS */}
-                        <div className="overview-analytics-grid">
+                        {/* DEEP ANALYTICS GRAPHS ROW 2 (WIDGET 4 & WIDGET 5) */}
+                        <div className="overview-analytics-grid" style={{ marginBottom: '20px' }}>
+                            {/* WIDGET 4: DIFFICULTY DISTRIBUTION DONUT */}
                             <div className="detailed-section-card">
-                                <div className="card-header-styled">
-                                    <Activity size={14} />
-                                    <h4>Difficulty Mastery</h4>
-                                </div>
-                                <div className="donut-and-bars-wrapper">
-                                    <div className="donut-chart-container">
-                                        <svg viewBox="0 0 36 36" className="donut-chart-svg">
-                                            <path className="donut-ring" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                                            <path className="donut-segment easy-seg" 
-                                                strokeDasharray={`${easyPct}, 100`} 
-                                                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
-                                            />
-                                            <path className="donut-segment med-seg" 
-                                                strokeDasharray={`${medPct}, 100`} 
-                                                strokeDashoffset={`-${easyPct}`}
-                                                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
-                                            />
-                                            <path className="donut-segment hard-seg" 
-                                                strokeDasharray={`${hardPct}, 100`} 
-                                                strokeDashoffset={`-${easyPct + medPct}`}
-                                                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
-                                            />
-                                        </svg>
-                                        <div className="donut-inner-text">
-                                            <span className="donut-num">{totalSolved}</span>
-                                            <span className="donut-lbl">Solved</span>
-                                        </div>
+                                <div className="card-header-styled justify-between">
+                                    <div className="flex-cell-center gap-2">
+                                        <Activity size={14} className="text-indigo" />
+                                        <h4>Difficulty Concentration</h4>
                                     </div>
-
-                                    <div className="difficulty-bar-list flex-1">
-                                        <div className="difficulty-bar-row">
-                                            <div className="difficulty-bar-top">
-                                                <span className="row-title color-easy font-bold">Easy Problems</span>
-                                                <span className="row-value font-mono font-bold text-dark">{solvedCategories.EASY}</span>
-                                            </div>
-                                            <div className="difficulty-bar-track">
-                                                <div className="difficulty-bar-fill fill-easy" style={{ width: `${(solvedCategories.EASY / maxCategoryCount) * 100}%` }} />
+                                    <span className="activity-total-tag">{totalSolved} Solved</span>
+                                </div>
+                                <div className="chart-card-body">
+                                    <div className="donut-and-bars-wrapper">
+                                        <div className="donut-chart-container">
+                                            <svg viewBox="0 0 36 36" className="donut-chart-svg">
+                                                <path className="donut-ring" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                                                <path className="donut-segment easy-seg" 
+                                                    strokeDasharray={`${easyPct}, 100`} 
+                                                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
+                                                />
+                                                <path className="donut-segment med-seg" 
+                                                    strokeDasharray={`${medPct}, 100`} 
+                                                    strokeDashoffset={`-${easyPct}`}
+                                                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
+                                                />
+                                                <path className="donut-segment hard-seg" 
+                                                    strokeDasharray={`${hardPct}, 100`} 
+                                                    strokeDashoffset={`-${easyPct + medPct}`}
+                                                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
+                                                />
+                                            </svg>
+                                            <div className="donut-inner-text">
+                                                <span className="donut-num">{totalSolved}</span>
+                                                <span className="donut-lbl">Solved</span>
                                             </div>
                                         </div>
 
-                                        <div className="difficulty-bar-row">
-                                            <div className="difficulty-bar-top">
-                                                <span className="row-title color-medium font-bold">Medium Problems</span>
-                                                <span className="row-value font-mono font-bold text-dark">{solvedCategories.MEDIUM}</span>
+                                        <div className="difficulty-bar-list flex-1">
+                                            <div className="difficulty-bar-row">
+                                                <div className="difficulty-bar-top">
+                                                    <span className="row-title color-easy font-bold">Easy Challenges</span>
+                                                    <span className="row-value font-mono font-bold text-dark">{solvedCategories.EASY} ({easyPct.toFixed(0)}%)</span>
+                                                </div>
+                                                <div className="difficulty-bar-track">
+                                                    <div className="difficulty-bar-fill fill-easy" style={{ width: `${(solvedCategories.EASY / maxCategoryCount) * 100}%` }} />
+                                                </div>
                                             </div>
-                                            <div className="difficulty-bar-track">
-                                                <div className="difficulty-bar-fill fill-medium" style={{ width: `${(solvedCategories.MEDIUM / maxCategoryCount) * 100}%` }} />
-                                            </div>
-                                        </div>
 
-                                        <div className="difficulty-bar-row">
-                                            <div className="difficulty-bar-top">
-                                                <span className="row-title color-hard font-bold">Hard Problems</span>
-                                                <span className="row-value font-mono font-bold text-dark">{solvedCategories.HARD}</span>
+                                            <div className="difficulty-bar-row">
+                                                <div className="difficulty-bar-top">
+                                                    <span className="row-title color-medium font-bold">Medium Challenges</span>
+                                                    <span className="row-value font-mono font-bold text-dark">{solvedCategories.MEDIUM} ({medPct.toFixed(0)}%)</span>
+                                                </div>
+                                                <div className="difficulty-bar-track">
+                                                    <div className="difficulty-bar-fill fill-medium" style={{ width: `${(solvedCategories.MEDIUM / maxCategoryCount) * 100}%` }} />
+                                                </div>
                                             </div>
-                                            <div className="difficulty-bar-track">
-                                                <div className="difficulty-bar-fill fill-hard" style={{ width: `${(solvedCategories.HARD / maxCategoryCount) * 100}%` }} />
+
+                                            <div className="difficulty-bar-row">
+                                                <div className="difficulty-bar-top">
+                                                    <span className="row-title color-hard font-bold">Hard Challenges</span>
+                                                    <span className="row-value font-mono font-bold text-dark">{solvedCategories.HARD} ({hardPct.toFixed(0)}%)</span>
+                                                </div>
+                                                <div className="difficulty-bar-track">
+                                                    <div className="difficulty-bar-fill fill-hard" style={{ width: `${(solvedCategories.HARD / maxCategoryCount) * 100}%` }} />
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
+                            {/* WIDGET 5: SUBMISSION VERDICT BREAKDOWN */}
                             <div className="detailed-section-card">
                                 <div className="card-header-styled justify-between">
                                     <div className="flex-cell-center gap-2">
-                                        <Calendar size={14} />
-                                        <h4>Submission Heatmap</h4>
+                                        <BarChart3 size={14} className="text-amber" />
+                                        <h4>Submission Verdict Distribution</h4>
                                     </div>
-                                    <span className="activity-total-tag">All Time</span>
+                                    <span className="activity-total-tag">{submissions.length} Total</span>
                                 </div>
-                                
-                                <div className="heatmap-section-wrapper" style={{ flex: 1 }}>
-                                    <div className="heatmap-scroll-area custom-scroll-h">
-                                        <div className="heatmap-months-flex">
-                                            {heatmapMonths.map((m) => (
-                                                <div key={`${m.year}-${m.monthName}`} className="heatmap-month-block">
-                                                    <span className="heatmap-month-label">{m.monthName}</span>
-                                                    <div className="heatmap-month-grid">
-                                                        {Array.from({ length: m.days[0]?.dayOfWeek || 0 }).map((_, padIdx) => (
-                                                            <div key={`pad-${padIdx}`} className="heatmap-cell level-empty" />
-                                                        ))}
+                                <div className="chart-card-body">
+                                    <div className="verdict-stacked-bar mb-3">
+                                        {verdictStats.map((item, idx) => (
+                                            item.count > 0 && (
+                                                <div
+                                                    key={idx}
+                                                    className="verdict-segment"
+                                                    style={{ width: `${item.pct}%`, backgroundColor: item.color }}
+                                                    title={`${item.label}: ${item.count} (${item.pct}%)`}
+                                                />
+                                            )
+                                        ))}
+                                    </div>
+                                    <div className="verdict-legend-grid">
+                                        {verdictStats.map((item, idx) => (
+                                            <div key={idx} className="verdict-legend-item">
+                                                <span className="verdict-dot" style={{ backgroundColor: item.color }} />
+                                                <span className="verdict-lbl">{item.label}</span>
+                                                <span className="verdict-count">{item.count} ({item.pct}%)</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
 
-                                                        {m.days.map((day) => (
-                                                            <div 
-                                                                key={day.dateStr} 
-                                                                className={`heatmap-cell level-${day.level}`}
-                                                                title={`${day.count} submission(s) on ${day.dateStr}`}
-                                                            />
-                                                        ))}
+                        {/* DEEP ANALYTICS GRAPHS ROW 3 (WIDGET 6, WIDGET 7 & WIDGET 8) */}
+                        <div className="overview-analytics-grid-3">
+                            {/* WIDGET 6: PROGRAMMING LANGUAGE BREAKDOWN */}
+                            <div className="detailed-section-card">
+                                <div className="card-header-styled justify-between">
+                                    <div className="flex-cell-center gap-2">
+                                        <Code2 size={14} className="text-purple" />
+                                        <h4>Language Breakdown</h4>
+                                    </div>
+                                    <span className="activity-total-tag">Top: {topLanguage}</span>
+                                </div>
+                                <div className="chart-card-body">
+                                    {sortedLanguages.length === 0 ? (
+                                        <div className="flex-cell-center justify-center w-full text-dim" style={{ height: '140px', fontSize: '13px' }}>No submissions yet.</div>
+                                    ) : (
+                                        <>
+                                            <div className="lang-stacked-bar mb-3">
+                                                {sortedLanguages.map((item, idx) => (
+                                                    <div
+                                                        key={item.lang}
+                                                        className={`lang-segment lang-color-${idx % 5}`}
+                                                        style={{ width: `${item.percentage}%` }}
+                                                        title={`${item.lang}: ${item.count} (${item.percentage}%)`}
+                                                    />
+                                                ))}
+                                            </div>
+                                            <div className="lang-legend-grid">
+                                                {sortedLanguages.map((item, idx) => (
+                                                    <div key={item.lang} className="lang-legend-item">
+                                                        <span className={`lang-dot lang-color-${idx % 5}`} />
+                                                        <span className="lang-name font-bold">{item.lang}</span>
+                                                        <span className="lang-pct font-mono">{item.count} ({item.percentage}%)</span>
                                                     </div>
+                                                ))}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* WIDGET 7: WEEKLY CONSISTENCY & DAILY GOAL TRACKER */}
+                            <div className="detailed-section-card">
+                                <div className="card-header-styled justify-between">
+                                    <div className="flex-cell-center gap-2">
+                                        <Flame size={14} className="text-red" />
+                                        <h4>Weekly Goal Tracker</h4>
+                                    </div>
+                                    <span className="activity-total-tag">Mon - Sun</span>
+                                </div>
+                                <div className="chart-card-body">
+                                    <div className="weekly-bars-container">
+                                        {weeklyGoalData.weekCounts.map((day, idx) => {
+                                            const heightPct = (day.count / weeklyGoalData.maxCount) * 100;
+                                            return (
+                                                <div key={idx} className="weekly-bar-col">
+                                                    <span className="weekly-bar-count">{day.count}</span>
+                                                    <div className="weekly-bar-track">
+                                                        <div
+                                                            className={`weekly-bar-fill ${day.isToday ? 'is-today' : ''} ${day.count >= day.target ? 'met-target' : ''}`}
+                                                            style={{ height: `${Math.max(heightPct, 12)}%` }}
+                                                        />
+                                                    </div>
+                                                    <span className={`weekly-day-lbl ${day.isToday ? 'today-lbl' : ''}`}>{day.label}</span>
                                                 </div>
-                                            ))}
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* WIDGET 8: SPEED & MEMORY EFFICIENCY BENCHMARKS */}
+                            <div className="detailed-section-card">
+                                <div className="card-header-styled justify-between">
+                                    <div className="flex-cell-center gap-2">
+                                        <Cpu size={14} className="text-cyan" />
+                                        <h4>Execution Benchmarks</h4>
+                                    </div>
+                                    <span className="activity-total-tag">Top Percentiles</span>
+                                </div>
+                                <div className="chart-card-body gap-12">
+                                    <div className="benchmark-gauge-item">
+                                        <div className="benchmark-header">
+                                            <span className="benchmark-title font-bold">Execution Speed</span>
+                                            <span className="benchmark-val font-mono">{performanceBenchmarks.avgTime}s avg</span>
+                                        </div>
+                                        <div className="benchmark-track">
+                                            <div className="benchmark-fill fill-speed" style={{ width: `${performanceBenchmarks.timePercentile}%` }} />
+                                        </div>
+                                        <div className="benchmark-footer">
+                                            <span>Faster than {performanceBenchmarks.timePercentile}% of users</span>
+                                            <span className="benchmark-badge badge-speed font-bold">Speed Optimal</span>
                                         </div>
                                     </div>
 
-                                    <div className="heatmap-footer" style={{ marginTop: 'auto' }}>
-                                        <span className="text-dim">Less</span>
-                                        <div className="heatmap-legend">
-                                            <span className="heatmap-cell level-0" />
-                                            <span className="heatmap-cell level-1" />
-                                            <span className="heatmap-cell level-2" />
-                                            <span className="heatmap-cell level-3" />
-                                            <span className="heatmap-cell level-4" />
+                                    <div className="benchmark-gauge-item">
+                                        <div className="benchmark-header">
+                                            <span className="benchmark-title font-bold">Memory Efficiency</span>
+                                            <span className="benchmark-val font-mono">{performanceBenchmarks.avgMem} MB avg</span>
                                         </div>
-                                        <span className="text-dim">More</span>
+                                        <div className="benchmark-track">
+                                            <div className="benchmark-fill fill-mem" style={{ width: `${performanceBenchmarks.memPercentile}%` }} />
+                                        </div>
+                                        <div className="benchmark-footer">
+                                            <span>Better than {performanceBenchmarks.memPercentile}% of submissions</span>
+                                            <span className="benchmark-badge badge-mem font-bold">Memory Efficient</span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

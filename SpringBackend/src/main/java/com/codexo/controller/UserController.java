@@ -35,9 +35,17 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')") 
-    public ResponseEntity<UserDto> getUserById(@PathVariable Long id) {
-        return ResponseEntity.ok(userService.getUserById(id));
+    public ResponseEntity<UserDto> getUserById(@PathVariable Long id, Authentication authentication) {
+        String currentUsername = authentication.getName();
+        UserDto targetUser = userService.getUserById(id);
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ADMIN"));
+
+        if (!isAdmin && !targetUser.getUsername().equalsIgnoreCase(currentUsername) && !targetUser.getEmail().equalsIgnoreCase(currentUsername)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        return ResponseEntity.ok(targetUser);
     }
 
     @PostMapping

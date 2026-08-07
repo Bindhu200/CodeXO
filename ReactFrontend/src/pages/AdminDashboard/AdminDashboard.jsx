@@ -13,7 +13,7 @@ import {
     RefreshCw, HardDrive, BookOpen, Globe, Plus, Lock, Building2,
     Flame, ChevronLeft, ChevronRight, CheckSquare, Square, FolderPlus, Eye, Play,
     FileText, Printer, GraduationCap, Github, Linkedin, Mail, Send, ClipboardList,
-    IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge, ShieldCheck, ShieldBan, Book, ChevronDown
+    IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge, ShieldCheck, ShieldBan, Book, ChevronDown, MapPin, XCircle
 } from "lucide-react";
 
 function useCountUp(target, duration = 700) {
@@ -83,6 +83,26 @@ const extractArray = (data) => {
     return [];
 };
 
+const parseOrganizationDetails = (detailsStr) => {
+    if (!detailsStr) return {};
+    const result = {};
+    const lines = detailsStr.split("\n");
+    lines.forEach(line => {
+        const colonIdx = line.indexOf(":");
+        if (colonIdx !== -1) {
+            const key = line.substring(0, colonIdx).trim().toLowerCase();
+            const val = line.substring(colonIdx + 1).trim();
+            if (key.includes("company") || key.includes("org")) result.company = val;
+            else if (key.includes("role") || key.includes("designation")) result.role = val;
+            else if (key.includes("volume") || key.includes("candidate")) result.volume = val;
+            else if (key.includes("website")) result.website = val;
+            else if (key.includes("linkedin")) result.linkedIn = val;
+            else if (key.includes("use case") || key.includes("case")) result.useCase = val;
+        }
+    });
+    return result;
+};
+
 function AdminDashboard() {
     const { logout, user } = useAuth();
     const navigate = useNavigate();
@@ -98,6 +118,10 @@ function AdminDashboard() {
     const [userRoleFilter, setUserRoleFilter] = useState("ALL"); 
     const [certSubTab, setCertSubTab] = useState("ALL"); 
 
+    const [selectedHostInspectModal, setSelectedHostInspectModal] = useState(null);
+    const [hostReqSearch, setHostReqSearch] = useState("");
+    const [hostReqFilter, setHostReqFilter] = useState("ALL"); 
+
     const [editingId, setEditingId] = useState(null);
     const [loading, setLoading] = useState(false);
 
@@ -107,6 +131,9 @@ function AdminDashboard() {
     const [certSortKey, setCertSortKey] = useState("issuedAt");
     const [certSortDir, setCertSortDir] = useState("desc");
     const [selectedCertModal, setSelectedCertModal] = useState(null);
+    const [showIssueCertModal, setShowIssueCertModal] = useState(false);
+    const [issueCertForm, setIssueCertForm] = useState({ username: "", title: "", description: "", milestoneType: "MANUAL_AWARD" });
+    const [issuingCert, setIssuingCert] = useState(false);
     
     const [courseForm, setCourseForm] = useState({
         title: "", description: "", skill: "JAVA", isActive: true,
@@ -267,7 +294,7 @@ function AdminDashboard() {
     const fetchTabSpecificData = async () => {
         setLoading(true);
         try {
-            if (activeTab === "metrics") {
+            if (activeTab === "metrics" || activeTab === "reports") {
                 const leadRes = await API.get(`/leaderboard?sortBy=${leaderboardSort}`);
                 setLeaderboard(extractArray(leadRes.data));
                 
@@ -397,6 +424,68 @@ function AdminDashboard() {
             }));
     }, [aggregatedMetrics.langCounts]);
 
+    const reportCalculations = useMemo(() => {
+        const totalUsers = users.length || 1;
+        const totalProblems = problems.length || 1;
+        const totalTickets = tickets.length || 1;
+        const totalContests = contests.length || 1;
+        const totalCerts = certificates.length || 1;
+
+        const verifiedHostsCount = users.filter(u => u.isHostVerified || u.hostVerified).length;
+        const adminsCount = users.filter(u => u.role === "ADMIN").length;
+        const stdDevsCount = users.filter(u => u.role !== "ADMIN" && !(u.isHostVerified || u.hostVerified)).length;
+        const pendingHostReqs = hostRequests.filter(r => !(r.isHostVerified || r.hostVerified)).length;
+
+        const easy = aggregatedMetrics.easyCount;
+        const med = aggregatedMetrics.mediumCount;
+        const hard = aggregatedMetrics.hardCount;
+        const easyPct = Math.round((easy / totalProblems) * 100);
+        const medPct = Math.round((med / totalProblems) * 100);
+        const hardPct = Math.round((hard / totalProblems) * 100);
+
+        const resolved = aggregatedMetrics.resolvedTickets;
+        const open = aggregatedMetrics.openTickets;
+        const slaPct = totalTickets > 0 ? Math.round((resolved / totalTickets) * 100) : 100;
+
+        const privateContests = contests.filter(c => c.isPrivate).length;
+        const publicContests = contests.filter(c => !c.isPrivate).length;
+        const totalCandidatesEnrolled = contests.reduce((sum, c) => sum + (c.totalParticipants || 0), 0);
+
+        const langTotals = { JAVA: 0, CPP: 0, PYTHON: 0, JAVASCRIPT: 0 };
+        problems.forEach(p => {
+            if (p.allowedLanguages && Array.isArray(p.allowedLanguages)) {
+                p.allowedLanguages.forEach(l => {
+                    const u = (l || "").toUpperCase();
+                    if (langTotals[u] !== undefined) langTotals[u] += 1;
+                });
+            } else {
+                langTotals.JAVA += 1;
+                langTotals.CPP += 1;
+                langTotals.PYTHON += 1;
+                langTotals.JAVASCRIPT += 1;
+            }
+        });
+        const sumLang = (langTotals.JAVA + langTotals.CPP + langTotals.PYTHON + langTotals.JAVASCRIPT) || 1;
+        const javaPct = Math.round((langTotals.JAVA / sumLang) * 100);
+        const cppPct = Math.round((langTotals.CPP / sumLang) * 100);
+        const pythonPct = Math.round((langTotals.PYTHON / sumLang) * 100);
+        const jsPct = Math.round((langTotals.JAVASCRIPT / sumLang) * 100);
+
+        const top5Performers = [...leaderboard]
+            .sort((a, b) => (b.score || b.problemsSolved || 0) - (a.score || a.problemsSolved || 0))
+            .slice(0, 5);
+
+        return {
+            totalUsers, totalProblems, totalTickets, totalContests, totalCerts,
+            verifiedHostsCount, adminsCount, stdDevsCount, pendingHostReqs,
+            easy, med, hard, easyPct, medPct, hardPct,
+            resolved, open, slaPct,
+            privateContests, publicContests, totalCandidatesEnrolled,
+            langTotals, javaPct, cppPct, pythonPct, jsPct,
+            top5Performers
+        };
+    }, [users, problems, tickets, contests, certificates, hostRequests, leaderboard, aggregatedMetrics]);
+
     const handleInspectContest = async (contest) => {
         setInspectedContest(contest);
         setContestLbSearch("");
@@ -519,27 +608,39 @@ function AdminDashboard() {
         setActiveCodeTab("starterCodeJava");
     };
 
-    // UI/UX FIX: Included missing properties in the userPayload to prevent state dropping
     const handleUserEditSubmit = async (e) => {
         e.preventDefault();
         setStatusMsg({ type: "", text: "" });
         try {
+            const isHostVerified = Boolean(selectedUser.isHostVerified || selectedUser.hostVerified);
             const userPayload = {
-                name: selectedUser.name, fullName: selectedUser.name, username: selectedUser.username,
-                email: selectedUser.email, phone: selectedUser.phone, gender: selectedUser.gender,
-                birthDate: selectedUser.birthDate || null, bio: selectedUser.bio,
-                githubUrl: selectedUser.githubUrl, linkedinUrl: selectedUser.linkedinUrl, portfolioUrl: selectedUser.portfolioUrl,
-                preferredLanguage: selectedUser.preferredLanguage, location: selectedUser.location,
-                institution: selectedUser.institution, degree: selectedUser.degree,
+                name: selectedUser.name || selectedUser.fullName,
+                fullName: selectedUser.name || selectedUser.fullName,
+                username: selectedUser.username,
+                email: selectedUser.email,
+                phone: selectedUser.phone,
+                gender: selectedUser.gender,
+                birthDate: selectedUser.birthDate || null,
+                bio: selectedUser.bio,
+                githubUrl: selectedUser.githubUrl,
+                linkedinUrl: selectedUser.linkedinUrl,
+                portfolioUrl: selectedUser.portfolioUrl,
+                preferredLanguage: selectedUser.preferredLanguage,
+                location: selectedUser.location,
+                institution: selectedUser.institution,
+                degree: selectedUser.degree,
                 graduationYear: selectedUser.graduationYear ? parseInt(selectedUser.graduationYear, 10) : null,
                 skills: selectedUser.skills,
                 role: selectedUser.role,
-                isHostVerified: selectedUser.isHostVerified,
+                isHostVerified: isHostVerified,
+                hostVerified: isHostVerified,
                 organizationDetails: selectedUser.organizationDetails
             };
 
             await API.put(`/admin/users/${selectedUser.id}`, userPayload);
-            setStatusMsg({ type: "success", text: `User @${selectedUser.username} updated successfully.` });
+            await API.post(`/admin/users/${selectedUser.id}/verify-host?approve=${isHostVerified}`);
+            
+            setStatusMsg({ type: "success", text: `User @${selectedUser.username} details updated and saved successfully.` });
             setIsUserModalOpen(false);
             fetchTabSpecificData();
         } catch (err) {
@@ -564,15 +665,28 @@ function AdminDashboard() {
             await API.post(`/admin/users/${userId}/verify-host?approve=${approve}`);
             setStatusMsg({ type: "success", text: approve ? "Host privileges granted." : "Host access removed." });
             
-            // Instant UI sync if modal is open for this user
             if (selectedUser?.id === userId) {
-                setSelectedUser(prev => ({ ...prev, isHostVerified: approve }));
+                setSelectedUser(prev => ({ ...prev, isHostVerified: approve, hostVerified: approve }));
+            }
+            if (selectedHostInspectModal?.id === userId) {
+                setSelectedHostInspectModal(prev => prev ? ({ ...prev, isHostVerified: approve, hostVerified: approve }) : null);
             }
             
             fetchTabSpecificData();
         } catch (err) {
             setStatusMsg({ type: "error", text: "Failed to process host verification request." });
         }
+    };
+
+    const handleOpenHostInspect = (req) => {
+        if (!req) return;
+        const fullUser = users.find(u => String(u.id) === String(req.id) || u.username === req.username) || {};
+        setSelectedHostInspectModal({
+            ...fullUser,
+            ...req,
+            institution: req.institution || fullUser.institution || req.organization || fullUser.organization || "",
+            organizationDetails: req.organizationDetails || fullUser.organizationDetails || "",
+        });
     };
 
     const handleRemoveCourseQuestion = (qIndex) => {
@@ -678,6 +792,26 @@ function AdminDashboard() {
         } finally {
             setIsDeleteCourseModalOpen(false);
             setCourseToDelete(null);
+        }
+    };
+
+    const handleIssueCertSubmit = async (e) => {
+        e.preventDefault();
+        if (!issueCertForm.username.trim()) {
+            setStatusMsg({ type: "error", text: "Target Username or Email is required." });
+            return;
+        }
+        setIssuingCert(true);
+        try {
+            await API.post("/certificates/admin/issue", issueCertForm);
+            setStatusMsg({ type: "success", text: `Custom Certificate successfully issued to @${issueCertForm.username}!` });
+            setShowIssueCertModal(false);
+            setIssueCertForm({ username: "", title: "", description: "", milestoneType: "MANUAL_AWARD" });
+            fetchTabSpecificData();
+        } catch (err) {
+            setStatusMsg({ type: "error", text: err.response?.data?.message || err.response?.data || "Failed to issue certificate." });
+        } finally {
+            setIssuingCert(false);
         }
     };
 
@@ -1041,13 +1175,31 @@ function AdminDashboard() {
             (u.name || u.fullName || "").toLowerCase().includes(query) || u.id?.toString().includes(query) ||
             u.institution?.toLowerCase().includes(query)
         );
+        const isVerified = Boolean(u.isHostVerified || u.hostVerified);
         const matchesRole = (
             userRoleFilter === "ALL" ? true :
             userRoleFilter === "ADMIN" ? u.role === "ADMIN" :
-            userRoleFilter === "VERIFIED_HOST" ? u.isHostVerified : true
+            userRoleFilter === "VERIFIED_HOST" ? isVerified : true
         );
         return matchesQuery && matchesRole;
     }), [users, userSearch, userRoleFilter]);
+
+    const filteredHostRequests = useMemo(() => hostRequests.filter((req) => {
+        const query = hostReqSearch.trim().toLowerCase();
+        const matchesQuery = (
+            req.username?.toLowerCase().includes(query) ||
+            req.email?.toLowerCase().includes(query) ||
+            (req.fullName || req.name || "").toLowerCase().includes(query) ||
+            req.organizationDetails?.toLowerCase().includes(query)
+        );
+        const isVerified = Boolean(req.isHostVerified || req.hostVerified);
+        const matchesFilter = (
+            hostReqFilter === "ALL" ? true :
+            hostReqFilter === "PENDING" ? !isVerified :
+            hostReqFilter === "VERIFIED" ? isVerified : true
+        );
+        return matchesQuery && matchesFilter;
+    }), [hostRequests, hostReqSearch, hostReqFilter]);
 
     const sortedUsers = useMemo(() => [...filteredUsers].sort((a, b) => {
         if (!userSortKey) return 0;
@@ -1184,6 +1336,7 @@ function AdminDashboard() {
                     <nav className="hq-menu-stack">
                         {[
                             { id: "metrics", icon: BarChart3, label: "Overview" },
+                            { id: "reports", icon: FileText, label: "Report" },
                             { id: "contests", icon: ClipboardList, label: "Assessments" },
                             { id: "create", icon: PlusCircle, label: "Add Problem" },
                             { id: "testcases", icon: FolderCode, label: "Test Cases" },
@@ -1611,6 +1764,541 @@ function AdminDashboard() {
                                         );
                                     })
                                 )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB: REPORTS & SYSTEM INTELLIGENCE */}
+                {activeTab === "reports" && (
+                    <div className="hq-view-content animate-view-entry">
+                        <div className="hq-view-header-clean flex-row-header pdf-hide">
+                            <div>
+                                <h2>Platform Analytics & Executive Intelligence Report</h2>
+                                <p>Multi-page administrative audit report aggregating real-time platform metrics, repository health, host audits, and security telemetry.</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="hero-action-btn font-bold"
+                                onClick={() => window.print()}
+                                title="Export complete 2-page report to PDF format"
+                            >
+                                <Printer size={15} />
+                                <span>Export PDF Report (2 Pages)</span>
+                            </button>
+                        </div>
+
+                        {/* PRINTABLE REPORT CONTAINER */}
+                        <div id="printable-report" className="printable-report-container">
+                            {/* ========================================================================= */}
+                            {/* PAGE 1: EXECUTIVE TELEMETRY & SYSTEM HEALTH REPORT                        */}
+                            {/* ========================================================================= */}
+                            <div className="report-pdf-page">
+                                {/* PAGE 1 HEADER BANNER */}
+                                <div className="report-header-banner">
+                                    <div className="report-banner-left">
+                                        <div className="report-logo-badge">
+                                            <span className="logo-icon-box"><Code2 size={20} /></span>
+                                            <div>
+                                                <h1 className="report-main-title">CodeXO System Intelligence Report</h1>
+                                                <span className="report-subtitle">Enterprise Telemetry, Security Audit & Infrastructure Performance</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="report-banner-right">
+                                        <div className="report-meta-pill"><span className="dot bg-live"></span> System Status: HEALTHY</div>
+                                        <div className="report-meta-sub">Report ID: #CXO-RPT-{Date.now().toString().slice(-6)}</div>
+                                        <div className="report-meta-sub">Generated: {new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                                    </div>
+                                </div>
+
+                                {/* KPI TELEMETRY GRID (6 CARDS) */}
+                                <div className="report-kpi-grid mb-4">
+                                    <div className="report-kpi-card">
+                                        <div className="kpi-card-header">
+                                            <span className="kpi-title">Total Developers</span>
+                                            <Users size={16} className="text-blue" />
+                                        </div>
+                                        <div className="kpi-value">{reportCalculations.totalUsers}</div>
+                                        <div className="kpi-subtext">
+                                            <span><span className="dot bg-admin"></span> Hosts: {reportCalculations.verifiedHostsCount}</span>
+                                            <span><span className="dot bg-user"></span> Admins: {reportCalculations.adminsCount}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="report-kpi-card">
+                                        <div className="kpi-card-header">
+                                            <span className="kpi-title">Problem Repository</span>
+                                            <Database size={16} className="text-emerald" />
+                                        </div>
+                                        <div className="kpi-value">{reportCalculations.totalProblems}</div>
+                                        <div className="kpi-subtext">
+                                            <span><span className="dot bg-easy"></span> Easy: {reportCalculations.easy}</span>
+                                            <span><span className="dot bg-medium"></span> Med: {reportCalculations.med}</span>
+                                            <span><span className="dot bg-hard"></span> Hard: {reportCalculations.hard}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="report-kpi-card">
+                                        <div className="kpi-card-header">
+                                            <span className="kpi-title">Assessment Arenas</span>
+                                            <ClipboardList size={16} className="text-purple" />
+                                        </div>
+                                        <div className="kpi-value">{reportCalculations.totalContests}</div>
+                                        <div className="kpi-subtext">
+                                            <span><span className="dot bg-live"></span> Live: {aggregatedMetrics.liveContests}</span>
+                                            <span><span className="dot bg-concluded"></span> Ended: {aggregatedMetrics.endedContests}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="report-kpi-card">
+                                        <div className="kpi-card-header">
+                                            <span className="kpi-title">Issued Credentials</span>
+                                            <Award size={16} className="text-amber" />
+                                        </div>
+                                        <div className="kpi-value">{certificates.length}</div>
+                                        <div className="kpi-subtext">
+                                            <span>Vanguard: {pro250Count}</span>
+                                            <span>Senior: {master500Count}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="report-kpi-card">
+                                        <div className="kpi-card-header">
+                                            <span className="kpi-title">Support Resolution</span>
+                                            <LifeBuoy size={16} className="text-cyan" />
+                                        </div>
+                                        <div className="kpi-value">{reportCalculations.slaPct}%</div>
+                                        <div className="kpi-subtext">
+                                            <span>Resolved: {reportCalculations.resolved}</span>
+                                            <span>Open: {reportCalculations.open}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="report-kpi-card">
+                                        <div className="kpi-card-header">
+                                            <span className="kpi-title">Host Verification</span>
+                                            <ShieldCheck size={16} className="text-emerald" />
+                                        </div>
+                                        <div className="kpi-value">{hostRequests.length}</div>
+                                        <div className="kpi-subtext">
+                                            <span>Verified: {reportCalculations.verifiedHostsCount}</span>
+                                            <span>Pending: {reportCalculations.pendingHostReqs}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* GRAPH SECTION 1: SVG DONUT + BAR CHART + SLA GAUGE */}
+                                <div className="report-charts-grid-3 mb-4">
+                                    {/* CHART 1: SVG DONUT CHART FOR PROBLEM REPOSITORY */}
+                                    <div className="detailed-section-card report-chart-box">
+                                        <div className="card-header-styled justify-between">
+                                            <div className="flex-cell-center gap-2">
+                                                <BarChart3 size={14} className="text-emerald" />
+                                                <h4>Problem Difficulty Concentration</h4>
+                                            </div>
+                                            <span className="activity-total-tag">{reportCalculations.totalProblems} Total</span>
+                                        </div>
+                                        <div className="chart-card-body flex-cell-center flex-column">
+                                            <div className="svg-donut-wrapper mb-3">
+                                                <svg viewBox="0 0 160 160" className="svg-donut-chart">
+                                                    <circle
+                                                        cx="80" cy="80" r="55" fill="none"
+                                                        stroke="#10b981" strokeWidth="20"
+                                                        strokeDasharray={`${(reportCalculations.easyPct / 100) * 345.5} 345.5`}
+                                                        strokeDashoffset="0"
+                                                    />
+                                                    <circle
+                                                        cx="80" cy="80" r="55" fill="none"
+                                                        stroke="#f59e0b" strokeWidth="20"
+                                                        strokeDasharray={`${(reportCalculations.medPct / 100) * 345.5} 345.5`}
+                                                        strokeDashoffset={`-${(reportCalculations.easyPct / 100) * 345.5}`}
+                                                    />
+                                                    <circle
+                                                        cx="80" cy="80" r="55" fill="none"
+                                                        stroke="#ef4444" strokeWidth="20"
+                                                        strokeDasharray={`${(reportCalculations.hardPct / 100) * 345.5} 345.5`}
+                                                        strokeDashoffset={`-${((reportCalculations.easyPct + reportCalculations.medPct) / 100) * 345.5}`}
+                                                    />
+                                                    <text x="80" y="75" textAnchor="middle" className="donut-center-val">{reportCalculations.totalProblems}</text>
+                                                    <text x="80" y="93" textAnchor="middle" className="donut-center-lbl">Problems</text>
+                                                </svg>
+                                            </div>
+
+                                            <div className="donut-legend-grid width-100">
+                                                <div className="donut-legend-item">
+                                                    <span className="legend-dot bg-easy"></span>
+                                                    <span className="legend-label">Easy</span>
+                                                    <span className="legend-val font-mono">{reportCalculations.easy} ({reportCalculations.easyPct}%)</span>
+                                                </div>
+                                                <div className="donut-legend-item">
+                                                    <span className="legend-dot bg-medium"></span>
+                                                    <span className="legend-label">Medium</span>
+                                                    <span className="legend-val font-mono">{reportCalculations.med} ({reportCalculations.medPct}%)</span>
+                                                </div>
+                                                <div className="donut-legend-item">
+                                                    <span className="legend-dot bg-hard"></span>
+                                                    <span className="legend-label">Hard</span>
+                                                    <span className="legend-val font-mono">{reportCalculations.hard} ({reportCalculations.hardPct}%)</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* CHART 2: SVG COLUMN BAR CHART FOR USER DEMOGRAPHICS */}
+                                    <div className="detailed-section-card report-chart-box">
+                                        <div className="card-header-styled justify-between">
+                                            <div className="flex-cell-center gap-2">
+                                                <Users size={14} className="text-blue" />
+                                                <h4>User Demographics & Privilege Ratios</h4>
+                                            </div>
+                                            <span className="activity-total-tag">{reportCalculations.totalUsers} Accounts</span>
+                                        </div>
+                                        <div className="chart-card-body flex-cell-center flex-column justify-between">
+                                            <div className="svg-barchart-container mb-3" style={{ height: '150px', width: '100%' }}>
+                                                <svg viewBox="0 0 300 140" className="svg-barchart">
+                                                    <line x1="30" y1="20" x2="290" y2="20" stroke="#f4f4f5" strokeDasharray="3 3" />
+                                                    <line x1="30" y1="60" x2="290" y2="60" stroke="#f4f4f5" strokeDasharray="3 3" />
+                                                    <line x1="30" y1="100" x2="290" y2="100" stroke="#f4f4f5" strokeDasharray="3 3" />
+                                                    <line x1="30" y1="120" x2="290" y2="120" stroke="#e4e4e7" strokeWidth="1.5" />
+
+                                                    {(() => {
+                                                        const maxVal = Math.max(reportCalculations.stdDevsCount, reportCalculations.verifiedHostsCount, reportCalculations.adminsCount, reportCalculations.pendingHostReqs, 1);
+                                                        const h1 = Math.max(15, Math.round((reportCalculations.stdDevsCount / maxVal) * 90));
+                                                        const h2 = Math.max(15, Math.round((reportCalculations.verifiedHostsCount / maxVal) * 90));
+                                                        const h3 = Math.max(15, Math.round((reportCalculations.adminsCount / maxVal) * 90));
+                                                        const h4 = Math.max(15, Math.round((reportCalculations.pendingHostReqs / maxVal) * 90));
+                                                        return (
+                                                            <>
+                                                                <rect x="50" y={120 - h1} width="35" height={h1} rx="4" fill="#3b82f6" />
+                                                                <text x="67" y={112 - h1} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.stdDevsCount}</text>
+                                                                <text x="67" y="134" textAnchor="middle" className="bar-axis-lbl">Devs</text>
+
+                                                                <rect x="115" y={120 - h2} width="35" height={h2} rx="4" fill="#10b981" />
+                                                                <text x="132" y={112 - h2} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.verifiedHostsCount}</text>
+                                                                <text x="132" y="134" textAnchor="middle" className="bar-axis-lbl">Hosts</text>
+
+                                                                <rect x="180" y={120 - h3} width="35" height={h3} rx="4" fill="#ef4444" />
+                                                                <text x="197" y={112 - h3} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.adminsCount}</text>
+                                                                <text x="197" y="134" textAnchor="middle" className="bar-axis-lbl">Admins</text>
+
+                                                                <rect x="245" y={120 - h4} width="35" height={h4} rx="4" fill="#f59e0b" />
+                                                                <text x="262" y={112 - h4} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.pendingHostReqs}</text>
+                                                                <text x="262" y="134" textAnchor="middle" className="bar-axis-lbl">Pending</text>
+                                                            </>
+                                                        );
+                                                    })()}
+                                                </svg>
+                                            </div>
+                                            <div className="report-bar-footer-text text-dim text-xs text-center">
+                                                Verified Hosts represent <strong>{users.length ? Math.round((reportCalculations.verifiedHostsCount / users.length) * 100) : 0}%</strong> of platform account base.
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* CHART 3: HALF-DONUT GAUGE CHART FOR SUPPORT DESK SLA */}
+                                    <div className="detailed-section-card report-chart-box">
+                                        <div className="card-header-styled justify-between">
+                                            <div className="flex-cell-center gap-2">
+                                                <Gauge size={14} className="text-cyan" />
+                                                <h4>Support Ticket SLA Health</h4>
+                                            </div>
+                                            <span className="activity-total-tag">{reportCalculations.totalTickets} Tickets</span>
+                                        </div>
+                                        <div className="chart-card-body flex-cell-center flex-column justify-between">
+                                            <div className="svg-gauge-wrapper mb-2" style={{ width: '160px', height: '95px' }}>
+                                                <svg viewBox="0 0 160 95" className="svg-gauge-chart">
+                                                    <path d="M 20 85 A 60 60 0 0 1 140 85" fill="none" stroke="#f4f4f5" strokeWidth="16" strokeLinecap="round" />
+                                                    <path
+                                                        d="M 20 85 A 60 60 0 0 1 140 85"
+                                                        fill="none"
+                                                        stroke="#06b6d4"
+                                                        strokeWidth="16"
+                                                        strokeLinecap="round"
+                                                        strokeDasharray="188.5"
+                                                        strokeDashoffset={188.5 - (reportCalculations.slaPct / 100) * 188.5}
+                                                    />
+                                                    <text x="80" y="70" textAnchor="middle" className="gauge-val font-mono">{reportCalculations.slaPct}%</text>
+                                                    <text x="80" y="85" textAnchor="middle" className="gauge-lbl">SLA Resolution Rate</text>
+                                                </svg>
+                                            </div>
+
+                                            <div className="sla-status-pill-badge mb-2">
+                                                <CheckCircle2 size={12} className="text-emerald" />
+                                                <span>SLA Target Met ({reportCalculations.resolved} Closed / {reportCalculations.open} Open)</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="page-footer-watermark">
+                                    <span>CodeXO System Telemetry • Page 1 of 2</span>
+                                    <span>Confidential • Administrative Audit Ledger</span>
+                                </div>
+                            </div>
+
+                            {/* ========================================================================= */}
+                            {/* PAGE BREAK (ENFORCED FOR PDF GENERATION & PRINTING)                        */}
+                            {/* ========================================================================= */}
+                            <div className="pdf-page-break" />
+
+                            {/* ========================================================================= */}
+                            {/* PAGE 2: PERFORMANCE METRICS, TOP LEADERBOARD & INFRASTRUCTURE MATRIX      */}
+                            {/* ========================================================================= */}
+                            <div className="report-pdf-page">
+                                {/* PAGE 2 HEADER BANNER */}
+                                <div className="report-header-banner page-2-banner mb-4">
+                                    <div className="report-banner-left">
+                                        <div className="report-logo-badge">
+                                            <span className="logo-icon-box bg-dark-pill"><Trophy size={18} /></span>
+                                            <div>
+                                                <h2 className="report-main-title text-md">Performance Audit & Infrastructure Matrix</h2>
+                                                <span className="report-subtitle">Language Distribution, Certification Honors & Candidate Rankings</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="report-banner-right">
+                                        <div className="report-meta-pill">Page 2 of 2</div>
+                                    </div>
+                                </div>
+
+                                {/* DEEP METRICS ROW: STACK DIST & CERT TIERS */}
+                                <div className="overview-analytics-grid mb-4">
+                                    {/* MULTI-SEGMENTED PROGRAMMING LANGUAGE STACK METER */}
+                                    <div className="detailed-section-card">
+                                        <div className="card-header-styled justify-between">
+                                            <div className="flex-cell-center gap-2">
+                                                <Code2 size={14} className="text-blue" />
+                                                <h4>Technology Stack & Language Distribution</h4>
+                                            </div>
+                                            <span className="activity-total-tag">4 Primary Runtimes</span>
+                                        </div>
+                                        <div className="chart-card-body">
+                                            <div className="stacked-lang-bar-wrapper mb-3">
+                                                <div className="stacked-lang-bar">
+                                                    <div className="lang-seg java-seg" style={{ width: `${reportCalculations.javaPct}%` }} title={`Java ${reportCalculations.javaPct}%`} />
+                                                    <div className="lang-seg cpp-seg" style={{ width: `${reportCalculations.cppPct}%` }} title={`C++ ${reportCalculations.cppPct}%`} />
+                                                    <div className="lang-seg py-seg" style={{ width: `${reportCalculations.pythonPct}%` }} title={`Python ${reportCalculations.pythonPct}%`} />
+                                                    <div className="lang-seg js-seg" style={{ width: `${reportCalculations.jsPct}%` }} title={`JavaScript ${reportCalculations.jsPct}%`} />
+                                                </div>
+                                            </div>
+
+                                            <div className="lang-legend-grid">
+                                                <div className="lang-chip-card">
+                                                    <span className="chip-color bg-java"></span>
+                                                    <div className="chip-meta">
+                                                        <span className="chip-name font-bold">Java</span>
+                                                        <span className="chip-val font-mono">{reportCalculations.javaPct}% share</span>
+                                                    </div>
+                                                </div>
+                                                <div className="lang-chip-card">
+                                                    <span className="chip-color bg-cpp"></span>
+                                                    <div className="chip-meta">
+                                                        <span className="chip-name font-bold">C++</span>
+                                                        <span className="chip-val font-mono">{reportCalculations.cppPct}% share</span>
+                                                    </div>
+                                                </div>
+                                                <div className="lang-chip-card">
+                                                    <span className="chip-color bg-py"></span>
+                                                    <div className="chip-meta">
+                                                        <span className="chip-name font-bold">Python</span>
+                                                        <span className="chip-val font-mono">{reportCalculations.pythonPct}% share</span>
+                                                    </div>
+                                                </div>
+                                                <div className="lang-chip-card">
+                                                    <span className="chip-color bg-js"></span>
+                                                    <div className="chip-meta">
+                                                        <span className="chip-name font-bold">JavaScript</span>
+                                                        <span className="chip-val font-mono">{reportCalculations.jsPct}% share</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* CERTIFICATION RADIAL HONORS DISTRIBUTION */}
+                                    <div className="detailed-section-card">
+                                        <div className="card-header-styled justify-between">
+                                            <div className="flex-cell-center gap-2">
+                                                <Award size={14} className="text-amber" />
+                                                <h4>Certification Honors & Badging Vault</h4>
+                                            </div>
+                                            <span className="activity-total-tag">{certificates.length} Total Issued</span>
+                                        </div>
+                                        <div className="chart-card-body">
+                                            <div className="cert-honor-grid">
+                                                <div className="honor-tier-box tier-vanguard">
+                                                    <div className="tier-header">
+                                                        <Trophy size={14} className="text-purple" />
+                                                        <span className="tier-title">Vanguard</span>
+                                                    </div>
+                                                    <div className="tier-val font-mono">{pro250Count}</div>
+                                                    <div className="tier-sub">250+ Solved Milestones</div>
+                                                </div>
+
+                                                <div className="honor-tier-box tier-senior">
+                                                    <div className="tier-header">
+                                                        <Award size={14} className="text-pink" />
+                                                        <span className="tier-title">Senior</span>
+                                                    </div>
+                                                    <div className="tier-val font-mono">{master500Count}</div>
+                                                    <div className="tier-sub">500+ Solved Milestones</div>
+                                                </div>
+
+                                                <div className="honor-tier-box tier-grandmaster">
+                                                    <div className="tier-header">
+                                                        <Medal size={14} className="text-red" />
+                                                        <span className="tier-title">Grandmaster</span>
+                                                    </div>
+                                                    <div className="tier-val font-mono">{expert1000Count}</div>
+                                                    <div className="tier-sub">1000+ Solved Milestones</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* TOP LEADERBOARD PERFORMERS TABLE */}
+                                <div className="detailed-section-card mb-4">
+                                    <div className="card-header-styled justify-between">
+                                        <div className="flex-cell-center gap-2">
+                                            <Trophy size={14} className="text-amber" />
+                                            <h4>Top Developer Rankings & Performance Ledger</h4>
+                                        </div>
+                                        <span className="activity-total-tag">Top 5 Candidates</span>
+                                    </div>
+                                    <div className="chart-card-body">
+                                        <div className="hq-table-card">
+                                            <div className="hq-table-header layout-grid-report-leaderboard">
+                                                <div>Rank</div>
+                                                <div>Developer</div>
+                                                <div>Solved</div>
+                                                <div>Avg Speed</div>
+                                                <div>Avg Memory</div>
+                                                <div className="text-right justify-end">Total Score</div>
+                                            </div>
+                                            <div className="table-body-scroll">
+                                                {reportCalculations.top5Performers.length === 0 ? (
+                                                    <div className="hq-empty-state hq-empty-state-compact">
+                                                        <Trophy size={20} />
+                                                        <p>No leaderboard standings recorded yet.</p>
+                                                    </div>
+                                                ) : (
+                                                    reportCalculations.top5Performers.map((lb, idx) => (
+                                                        <div key={lb.userId || idx} className="hq-table-row layout-grid-report-leaderboard">
+                                                            <div className="font-bold">
+                                                                <span className={`hq-rank-disc rank-${idx === 0 ? "gold" : idx === 1 ? "silver" : "bronze"}`}>
+                                                                    #{idx + 1}
+                                                                </span>
+                                                            </div>
+                                                            <div className="font-bold text-dark flex-cell-center gap-2">
+                                                                <span className="avatar-placeholder micro-avatar">{(lb.username || "U")[0].toUpperCase()}</span>
+                                                                <span>{lb.username}</span>
+                                                            </div>
+                                                            <div>
+                                                                <span className="diff-pill easy-pill font-bold">{lb.problemsSolved ?? lb.solvedCount ?? 0} solved</span>
+                                                            </div>
+                                                            <div className="font-mono text-dark text-xs">
+                                                                <Clock size={11} className="inline-spacer text-dim" />
+                                                                {lb.avgExecutionTime != null ? `${(lb.avgExecutionTime * 1000).toFixed(0)} ms` : "—"}
+                                                            </div>
+                                                            <div className="font-mono text-dark text-xs">
+                                                                <HardDrive size={11} className="inline-spacer text-dim" />
+                                                                {lb.avgMemoryUsed != null ? `${Number(lb.avgMemoryUsed).toFixed(1)} MB` : "—"}
+                                                            </div>
+                                                            <div className="font-mono font-bold text-red text-right justify-end">
+                                                                {lb.score || 0} pts
+                                                            </div>
+                                                        </div>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* COMPREHENSIVE INFRASTRUCTURE AUDIT LEDGER */}
+                                <div className="detailed-section-card mb-4">
+                                    <div className="card-header-styled justify-between">
+                                        <div className="flex-cell-center gap-2">
+                                            <FileText size={14} className="text-dark" />
+                                            <h4>Platform Infrastructure Audit & Security Ledger</h4>
+                                        </div>
+                                        <span className="activity-total-tag">6 Modules Checked</span>
+                                    </div>
+                                    <div className="chart-card-body">
+                                        <div className="hq-table-card">
+                                            <div className="hq-table-header layout-grid-system-audit">
+                                                <div>Module Component</div>
+                                                <div>Total Records</div>
+                                                <div>Health Rating</div>
+                                                <div>Status Remarks</div>
+                                            </div>
+                                            <div className="table-body-scroll">
+                                                <div className="hq-table-row layout-grid-system-audit">
+                                                    <div className="font-bold text-dark">User Account Database</div>
+                                                    <div className="font-mono">{users.length} Registered</div>
+                                                    <div><span className="hq-badge state-solved"><ShieldCheck size={11} className="inline-spacer"/>100% Operational</span></div>
+                                                    <div className="text-dim">{reportCalculations.verifiedHostsCount} Verified Hosts active</div>
+                                                </div>
+                                                <div className="hq-table-row layout-grid-system-audit">
+                                                    <div className="font-bold text-dark">Algorithmic Problem Repository</div>
+                                                    <div className="font-mono">{problems.length} Problems</div>
+                                                    <div><span className="hq-badge state-solved"><CheckCircle2 size={11} className="inline-spacer"/>Active</span></div>
+                                                    <div className="text-dim">{reportCalculations.easy} Easy, {reportCalculations.med} Med, {reportCalculations.hard} Hard</div>
+                                                </div>
+                                                <div className="hq-table-row layout-grid-system-audit">
+                                                    <div className="font-bold text-dark">Contest & Assessment Engine</div>
+                                                    <div className="font-mono">{contests.length} Arenas</div>
+                                                    <div><span className="hq-badge state-solved"><CheckCircle2 size={11} className="inline-spacer"/>Ready</span></div>
+                                                    <div className="text-dim">{aggregatedMetrics.liveContests} Live Contests, {reportCalculations.totalCandidatesEnrolled} Candidates</div>
+                                                </div>
+                                                <div className="hq-table-row layout-grid-system-audit">
+                                                    <div className="font-bold text-dark">Support Ticket Management</div>
+                                                    <div className="font-mono">{tickets.length} Tickets</div>
+                                                    <div><span className="hq-badge state-solved">{reportCalculations.resolved}/{tickets.length} Resolved</span></div>
+                                                    <div className="text-dim">Resolution SLA at {reportCalculations.slaPct}%</div>
+                                                </div>
+                                                <div className="hq-table-row layout-grid-system-audit">
+                                                    <div className="font-bold text-dark">Host Verification Ledger</div>
+                                                    <div className="font-mono">{hostRequests.length} Applications</div>
+                                                    <div><span className="hq-badge state-solved"><ShieldCheck size={11} className="inline-spacer"/>Audited</span></div>
+                                                    <div className="text-dim">{reportCalculations.pendingHostReqs} Pending Admin Approvals</div>
+                                                </div>
+                                                <div className="hq-table-row layout-grid-system-audit">
+                                                    <div className="font-bold text-dark">Code Execution Judge Engine</div>
+                                                    <div className="font-mono">4 Runtimes</div>
+                                                    <div><span className="hq-badge state-solved"><Cpu size={11} className="inline-spacer"/>Sub-ms Latency</span></div>
+                                                    <div className="text-dim">Java, C++, Python, JS active</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* EXECUTIVE SIGNATURE & CERTIFICATION SEAL */}
+                                    <div className="report-signature-block">
+                                        <div className="seal-left">
+                                            <div className="cxo-seal-disc">
+                                                <Code2 size={24} />
+                                                <span>OFFICIAL SEAL</span>
+                                            </div>
+                                            <div className="seal-meta">
+                                                <span className="seal-title">CodeXO System Intelligence Seal</span>
+                                                <span className="seal-desc">Authentic Telemetry Document • Generated automatically via CodeXO Admin Control Plane</span>
+                                            </div>
+                                        </div>
+                                        <div className="seal-right">
+                                            <div className="signature-line" />
+                                            <span className="signatory-name">{user?.fullName || user?.name || user?.username || "Authorized Administrator"}</span>
+                                            <span className="signatory-title">Executive System Administrator</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="page-footer-watermark">
+                                    <span>CodeXO System Telemetry • Page 2 of 2</span>
+                                    <span>End of Report • Confidential</span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -2211,7 +2899,7 @@ function AdminDashboard() {
                                 className={`hq-topic-pill font-bold ${userRoleFilter === "VERIFIED_HOST" ? "active" : ""}`}
                                 onClick={() => setUserRoleFilter("VERIFIED_HOST")}
                             >
-                                <span>Verified Hosts ({users.filter(u => u.isHostVerified).length})</span>
+                                <span>Verified Hosts ({users.filter(u => u.isHostVerified || u.hostVerified).length})</span>
                             </button>
                         </div>
 
@@ -2236,7 +2924,7 @@ function AdminDashboard() {
                             </button>
 
                             <span className="hq-result-count">
-                                {sortedUsers.length} of {users.length} users
+                                Showing {sortedUsers.length} of {users.length} users
                             </span>
                         </div>
 
@@ -2277,64 +2965,85 @@ function AdminDashboard() {
                                 <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleUserSort("username")}>
                                     Username <SortIcon active={userSortKey === "username"} dir={userSortDir} />
                                 </button>
+                                <div className="cell-aligned">Host Privileges</div>
                                 <div className="cell-aligned">Contact & Academic</div>
                                 <div className="cell-aligned text-right justify-end">Actions</div>
                             </div>
 
                             <div className="table-body-scroll custom-scroll">
                                 {loading ? (
-                                    <SkeletonRows columns={6} template="layout-grid-admin-users" />
+                                    <SkeletonRows columns={7} template="layout-grid-admin-users" />
                                 ) : sortedUsers.length === 0 ? (
                                     <div className="hq-empty-state">
                                         <Users size={26} />
                                         <p>No user accounts found matching your filter.</p>
                                     </div>
                                 ) : (
-                                    sortedUsers.map((u, idx) => (
-                                        <div key={u.id} className="hq-table-row layout-grid-admin-users row-animate-in" style={{ "--row-index": idx }}>
-                                            <div className="cell-aligned hq-checkbox-cell">
-                                                <input type="checkbox" aria-label={`Select User ${u.username}`} checked={selectedUserIds.has(u.id)} onChange={() => toggleUserSelect(u.id)} />
+                                    sortedUsers.map((u, idx) => {
+                                        const isHostVerified = Boolean(u.isHostVerified || u.hostVerified);
+                                        return (
+                                            <div key={u.id} className="hq-table-row layout-grid-admin-users row-animate-in" style={{ "--row-index": idx }}>
+                                                <div className="cell-aligned hq-checkbox-cell">
+                                                    <input type="checkbox" aria-label={`Select User ${u.username}`} checked={selectedUserIds.has(u.id)} onChange={() => toggleUserSelect(u.id)} />
+                                                </div>
+                                                <div className="hq-mono-metric text-dim cell-aligned">USR-{u.id}</div>
+                                                <div className="font-semibold text-dark cell-aligned text-ellipsis flex-cell-center gap-2">
+                                                    {getProfileImageSrc(u.profilePic) ? (
+                                                        <img src={getProfileImageSrc(u.profilePic)} alt="avatar" style={{width:'24px', height:'24px', borderRadius:'50%', objectFit:'cover'}} />
+                                                    ) : (
+                                                        <span className="hq-mini-avatar" style={{width:'24px', height:'24px', fontSize:'11px'}}>{(u.name || u.fullName || u.username || "U")[0].toUpperCase()}</span>
+                                                    )}
+                                                    {u.name || u.fullName || "N/A"}
+                                                </div>
+                                                <div className="font-bold cell-aligned text-dark flex-cell-center gap-1">
+                                                    @{u.username}
+                                                </div>
+                                                <div className="cell-aligned">
+                                                    {isHostVerified ? (
+                                                        <span className="hq-badge state-solved flex-cell-center gap-1" style={{ fontSize: '11px', padding: '2px 8px' }}>
+                                                            <ShieldCheck size={12} className="text-green-600" /> Host Granted
+                                                        </span>
+                                                    ) : (
+                                                        <span className="hq-badge state-attempted flex-cell-center gap-1" style={{ fontSize: '11px', padding: '2px 8px' }}>
+                                                            <ShieldBan size={12} className="text-dim" /> Standard
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="cell-aligned user-meta-cell">
+                                                    <span className="text-dark text-ellipsis">{u.email}</span>
+                                                    {u.institution ? (
+                                                        <span className="text-dim text-xs flex-cell-center gap-1">
+                                                            <GraduationCap size={11} /> {u.institution}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-dim text-xs">No institution</span>
+                                                    )}
+                                                </div>
+                                                <div className="cell-aligned text-right justify-end adm-col-action">
+                                                    <button
+                                                        aria-label="Toggle Host Privileges"
+                                                        onClick={() => handleVerifyHost(u.id, !isHostVerified)}
+                                                        className={`hq-action-icon-btn ${isHostVerified ? "delete-tint" : "edit-tint"}`}
+                                                        title={isHostVerified ? "Revoke Host Access" : "Grant Host Access"}
+                                                    >
+                                                        {isHostVerified ? <ShieldBan size={14} /> : <ShieldCheck size={14} />}
+                                                    </button>
+                                                    <button aria-label="Edit Profile" onClick={() => handleUserEditClick(u)} className="hq-action-icon-btn edit-tint" title="Edit Profile & Assign Role">
+                                                        <Edit3 size={14} />
+                                                    </button>
+                                                    <button aria-label="Delete Profile" onClick={() => handleDeleteUser(u.id)} className="hq-action-icon-btn delete-tint" title="Delete User Account">
+                                                        <UserX size={14} />
+                                                    </button>
+                                                </div>
                                             </div>
-                                            <div className="hq-mono-metric text-dim cell-aligned">USR-{u.id}</div>
-                                            <div className="font-semibold text-dark cell-aligned text-ellipsis flex-cell-center gap-2">
-                                                {getProfileImageSrc(u.profilePic) ? (
-                                                    <img src={getProfileImageSrc(u.profilePic)} alt="avatar" style={{width:'24px', height:'24px', borderRadius:'50%', objectFit:'cover'}} />
-                                                ) : (
-                                                    <span className="hq-mini-avatar" style={{width:'24px', height:'24px', fontSize:'11px'}}>{(u.name || u.fullName || u.username || "U")[0].toUpperCase()}</span>
-                                                )}
-                                                {u.name || u.fullName || "N/A"}
-                                            </div>
-                                            <div className="font-bold cell-aligned text-dark flex-cell-center gap-1">
-                                                {u.username}
-                                                {u.isHostVerified && <ShieldCheck size={14} className="text-green-600" title="Verified Assessment Host" style={{marginLeft: '4px'}} />}
-                                            </div>
-                                            <div className="cell-aligned user-meta-cell">
-                                                <span className="text-dark text-ellipsis">{u.email}</span>
-                                                {u.institution ? (
-                                                    <span className="text-dim text-xs flex-cell-center gap-1">
-                                                        <GraduationCap size={11} /> {u.institution}
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-dim text-xs">No institution</span>
-                                                )}
-                                            </div>
-                                            <div className="cell-aligned text-right justify-end adm-col-action">
-                                                <button aria-label="Edit Profile" onClick={() => handleUserEditClick(u)} className="hq-action-icon-btn edit-tint" title="Edit Profile & Assign Role">
-                                                    <Edit3 size={14} />
-                                                </button>
-                                                <button aria-label="Delete Profile" onClick={() => handleDeleteUser(u.id)} className="hq-action-icon-btn delete-tint" title="Delete User Account">
-                                                    <UserX size={14} />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))
+                                        );
+                                    })
                                 )}
                             </div>
                         </div>
                     </div>
                 )}
 
-                {/* TAB: HOST VERIFICATION REQUESTS (DEDICATED SECTION) */}
                 {activeTab === "host-requests" && (
                     <div className="hq-view-content animate-view-entry">
                         <div className="hq-view-header-clean flex-row-header">
@@ -2353,45 +3062,176 @@ function AdminDashboard() {
                             </button>
                         </div>
 
-                        <div className="host-requests-grid">
-                            {loading ? (
-                                <div className="hq-empty-state" style={{gridColumn: '1 / -1'}}><RefreshCw size={26} className="spinning" /><p>Loading pending verification requests...</p></div>
-                            ) : hostRequests.length === 0 ? (
-                                <div className="hq-empty-state" style={{gridColumn: '1 / -1'}}>
-                                    <ShieldCheck size={26} className="text-dim" />
-                                    <p>No pending organization verification requests right now.</p>
+                        {/* TOP SUMMARY METRIC CARDS MATCHING SUPPORT PAGE */}
+                        <div className="analytics-summary-grid grid-4-cols mb-4">
+                            <div className="metric-card-box total-solved-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Total Applications</span>
+                                        <h3 className="card-val">{hostRequests.length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.08)' }}><ShieldCheck size={18} /></div>
                                 </div>
-                            ) : (
-                                hostRequests.map((req, idx) => (
-                                    <div key={req.id} className="host-req-row-card row-animate-in" style={{ "--row-index": idx }}>
-                                        <div className="req-candidate-col">
-                                            <div className="flex-cell-center gap-2">
-                                                {getProfileImageSrc(req.profilePic) ? (
-                                                    <img src={getProfileImageSrc(req.profilePic)} alt="avatar" style={{width:'38px', height:'38px', borderRadius:'8px', objectFit:'cover'}} />
-                                                ) : (
-                                                    <div className="avatar-placeholder">{req.username[0].toUpperCase()}</div>
-                                                )}
-                                                <div>
-                                                    <h4 className="req-name">{req.fullName || req.name}</h4>
-                                                    <span className="req-meta">@{req.username} • {req.email}</span>
+                                <span className="card-subtext">Submitted host applications</span>
+                            </div>
+
+                            <div className="metric-card-box streak-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Pending Review</span>
+                                        <h3 className="card-val text-yellow-600">{hostRequests.filter(r => !(r.isHostVerified || r.hostVerified)).length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.08)' }}><Clock size={18} /></div>
+                                </div>
+                                <span className="card-subtext">Requires admin action</span>
+                            </div>
+
+                            <div className="metric-card-box accuracy-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Approved Hosts</span>
+                                        <h3 className="card-val text-green-600">{hostRequests.filter(r => (r.isHostVerified || r.hostVerified)).length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#16a34a', backgroundColor: 'rgba(22, 163, 74, 0.08)' }}><ShieldCheck size={18} /></div>
+                                </div>
+                                <span className="card-subtext">Verification granted</span>
+                            </div>
+
+                            <div className="metric-card-box total-score-box">
+                                <div className="card-inner">
+                                    <div className="card-info">
+                                        <span className="card-lbl">Active System Hosts</span>
+                                        <h3 className="card-val">{users.filter(u => u.isHostVerified || u.hostVerified).length}</h3>
+                                    </div>
+                                    <div className="card-icon-wrap" style={{ color: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.08)' }}><Users size={18} /></div>
+                                </div>
+                                <span className="card-subtext">Total active verified host accounts</span>
+                            </div>
+                        </div>
+
+                        {/* SEARCH & FILTERS */}
+                        <div className="hq-action-bar">
+                            <div className="hq-search-wrapper">
+                                <Search size={15} className="search-tint" />
+                                <input
+                                    type="text"
+                                    placeholder="Search applications by name, username, email, or institution..."
+                                    value={hostReqSearch}
+                                    onChange={(e) => setHostReqSearch(e.target.value)}
+                                />
+                                {hostReqSearch && (
+                                    <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setHostReqSearch("")} type="button">
+                                        <X size={13} />
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="hq-pill-scroll custom-scroll-h mb-0">
+                                <span className="pill-group-title"><Filter size={13} /> Status:</span>
+                                <button
+                                    type="button"
+                                    className={`hq-topic-pill font-bold ${hostReqFilter === "ALL" ? "active" : ""}`}
+                                    onClick={() => setHostReqFilter("ALL")}
+                                >
+                                    <span>All ({hostRequests.length})</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`hq-topic-pill font-bold ${hostReqFilter === "PENDING" ? "active" : ""}`}
+                                    onClick={() => setHostReqFilter("PENDING")}
+                                >
+                                    <span>Pending ({hostRequests.filter(r => !(r.isHostVerified || r.hostVerified)).length})</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`hq-topic-pill font-bold ${hostReqFilter === "VERIFIED" ? "active" : ""}`}
+                                    onClick={() => setHostReqFilter("VERIFIED")}
+                                >
+                                    <span>Approved ({hostRequests.filter(r => (r.isHostVerified || r.hostVerified)).length})</span>
+                                </button>
+                            </div>
+
+                            <span className="hq-result-count">
+                                Showing {filteredHostRequests.length} of {hostRequests.length} applications
+                            </span>
+                        </div>
+
+                        {/* STRUCTURED TABLE FOR HOST REQUESTS */}
+                        <div className="hq-table-card fit-screen">
+                            <div className="hq-table-header layout-grid-host-requests">
+                                <div className="cell-aligned">Candidate</div>
+                                <div className="cell-aligned">Username & Contact</div>
+                                <div className="cell-aligned">Current Host Access</div>
+                                <div className="cell-aligned text-right justify-end">Actions</div>
+                            </div>
+
+                            <div className="table-body-scroll custom-scroll">
+                                {loading ? (
+                                    <SkeletonRows columns={4} template="layout-grid-host-requests" />
+                                ) : filteredHostRequests.length === 0 ? (
+                                    <div className="hq-empty-state">
+                                        <ShieldCheck size={26} />
+                                        <p>No organization verification requests found matching your filter.</p>
+                                    </div>
+                                ) : (
+                                    filteredHostRequests.map((req, idx) => {
+                                        const isApproved = Boolean(req.isHostVerified || req.hostVerified);
+                                        return (
+                                            <div key={req.id || idx} className="hq-table-row layout-grid-host-requests row-animate-in" style={{ "--row-index": idx }}>
+                                                <div className="font-semibold text-dark cell-aligned text-ellipsis flex-cell-center gap-2">
+                                                    {getProfileImageSrc(req.profilePic) ? (
+                                                        <img src={getProfileImageSrc(req.profilePic)} alt="avatar" style={{width:'28px', height:'28px', borderRadius:'50%', objectFit:'cover'}} />
+                                                    ) : (
+                                                        <span className="hq-mini-avatar" style={{width:'28px', height:'28px', fontSize:'12px'}}>{(req.fullName || req.name || req.username || "U")[0].toUpperCase()}</span>
+                                                    )}
+                                                    <span className="text-ellipsis">{req.fullName || req.name || req.username}</span>
+                                                </div>
+                                                <div className="cell-aligned user-meta-cell">
+                                                    <span className="font-bold text-dark">@{req.username}</span>
+                                                    <span className="text-dim text-xs text-ellipsis">{req.email}</span>
+                                                </div>
+                                                <div className="cell-aligned">
+                                                    {isApproved ? (
+                                                        <span className="hq-badge state-solved flex-cell-center gap-1" style={{ fontSize: '11px', padding: '3px 10px' }}>
+                                                            <ShieldCheck size={12} className="text-green-600" /> Host Granted
+                                                        </span>
+                                                    ) : (
+                                                        <span className="hq-badge state-attempted flex-cell-center gap-1" style={{ fontSize: '11px', padding: '3px 10px' }}>
+                                                            <Clock size={12} className="text-amber-600" /> Pending
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="cell-aligned text-right justify-end adm-col-action gap-2">
+                                                    <button
+                                                        type="button"
+                                                        className="hq-action-icon-btn eye-btn-tint"
+                                                        title="View Submitted Application Details"
+                                                        onClick={() => handleOpenHostInspect(req)}
+                                                    >
+                                                        <Eye size={14} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="hq-action-icon-btn accept-btn-tint"
+                                                        title={isApproved ? "Host Access Active (Re-Confirm)" : "Accept & Grant Host Access"}
+                                                        onClick={() => handleVerifyHost(req.id, true)}
+                                                    >
+                                                        <ShieldCheck size={14} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="hq-action-icon-btn reject-btn-tint"
+                                                        title={!isApproved ? "Host Access Pending / Revoked" : "Reject & Revoke Host Access"}
+                                                        onClick={() => handleVerifyHost(req.id, false)}
+                                                    >
+                                                        <ShieldBan size={14} />
+                                                    </button>
                                                 </div>
                                             </div>
-                                        </div>
-                                        <div className="req-org-col custom-scroll" tabIndex={0}>
-                                            <span className="font-bold flex-cell-center gap-1 mb-1 text-dark"><Building2 size={13}/> Submitted Details:</span>
-                                            {req.organizationDetails}
-                                        </div>
-                                        <div className="req-action-col">
-                                            <button aria-label="Reject Application" type="button" className="hq-discard-btn flex-cell-center gap-1 font-bold reject-btn" onClick={() => handleVerifyHost(req.id, false)}>
-                                                <ShieldBan size={14}/> Reject
-                                            </button>
-                                            <button aria-label="Accept Application" type="button" className="hq-submit-btn flex-cell-center gap-1 font-bold accept-btn" onClick={() => handleVerifyHost(req.id, true)}>
-                                                <ShieldCheck size={14}/> Accept
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
+                                        );
+                                    })
+                                )}
+                            </div>
                         </div>
                     </div>
                 )}
@@ -2437,6 +3277,13 @@ function AdminDashboard() {
                                 onClick={() => setCertSubTab("CREATE_COURSE")}
                             >
                                 <span>+ Create Course</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="hq-topic-pill font-bold"
+                                onClick={() => setShowIssueCertModal(true)}
+                            >
+                                <span>+ Issue Certificate</span>
                             </button>
                         </div>
 
@@ -3895,6 +4742,76 @@ function AdminDashboard() {
                     </div>
                 </div>
             )}
+
+            {/* Issue Manual Certificate Modal */}
+            {showIssueCertModal && (
+                <div className="admin-modal-backdrop" onClick={() => setShowIssueCertModal(false)}>
+                    <div className="admin-modal-card hq-settings-card-frame" style={{ maxWidth: '540px' }} onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <Award size={16} style={{ color: '#ef4444' }} />
+                                <h3>Grant Custom Certificate</h3>
+                            </div>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setShowIssueCertModal(false)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <form onSubmit={handleIssueCertSubmit} className="settings-frame-body hq-form-layout">
+                            <div className="hq-input-group">
+                                <label>Target Candidate Handle / Email</label>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="e.g. john_doe or john@example.com"
+                                    value={issueCertForm.username}
+                                    onChange={(e) => setIssueCertForm({ ...issueCertForm, username: e.target.value })}
+                                />
+                            </div>
+                            <div className="hq-input-group">
+                                <label>Certificate Title</label>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="e.g. CodeXO Backend Architecture Master"
+                                    value={issueCertForm.title}
+                                    onChange={(e) => setIssueCertForm({ ...issueCertForm, title: e.target.value })}
+                                />
+                            </div>
+                            <div className="hq-input-group">
+                                <label>Description / Citation</label>
+                                <textarea
+                                    rows="2"
+                                    className="hq-textarea-input"
+                                    placeholder="Describe why this certificate is being awarded..."
+                                    value={issueCertForm.description}
+                                    onChange={(e) => setIssueCertForm({ ...issueCertForm, description: e.target.value })}
+                                />
+                            </div>
+                            <div className="hq-input-group">
+                                <label>Milestone Category</label>
+                                <select
+                                    className="hq-select-input font-bold"
+                                    value={issueCertForm.milestoneType}
+                                    onChange={(e) => setIssueCertForm({ ...issueCertForm, milestoneType: e.target.value })}
+                                >
+                                    <option value="MANUAL_AWARD">Custom Administrative Award</option>
+                                    <option value="PRO_250">Vanguard 250+ Solved</option>
+                                    <option value="MASTER_500">Senior 500+ Solved</option>
+                                    <option value="EXPERT_1000">Grandmaster 1000+ Solved</option>
+                                </select>
+                            </div>
+                            <div className="hq-form-footer-action" style={{ marginTop: '16px' }}>
+                                <button type="button" onClick={() => setShowIssueCertModal(false)} className="hq-discard-btn font-bold">
+                                    Cancel
+                                </button>
+                                <button type="submit" className="hq-submit-btn font-bold" disabled={issuingCert}>
+                                    {issuingCert ? "Issuing..." : "Issue & Award Certificate"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
             
             {/* Delete Course Modal */}
             {isDeleteCourseModalOpen && (
@@ -3975,6 +4892,159 @@ function AdminDashboard() {
                             <button type="button" onClick={() => setSelectedCertModal(null)} className="hq-submit-btn font-bold">
                                 Close Inspector
                             </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* CANDIDATE HOST VERIFICATION INSPECTION MODAL */}
+            {selectedHostInspectModal && (
+                <div className="admin-modal-backdrop" onClick={() => setSelectedHostInspectModal(null)}>
+                    <div className="admin-modal-card hq-settings-card-frame candidate-inspect-modal-width" onClick={(e) => e.stopPropagation()}>
+                        <div className="settings-frame-header justify-between">
+                            <div className="flex-cell-center gap-2">
+                                <ShieldCheck size={16} className="text-emerald" />
+                                <h3>Host Candidate Application Dossier</h3>
+                            </div>
+                            <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setSelectedHostInspectModal(null)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+
+                        <div className="settings-frame-body custom-scroll">
+                            {/* CANDIDATE HERO */}
+                            <div className="inspect-candidate-hero mb-4">
+                                {getProfileImageSrc(selectedHostInspectModal.profilePic) ? (
+                                    <img src={getProfileImageSrc(selectedHostInspectModal.profilePic)} alt="Candidate Profile" className="inspect-candidate-avatar" />
+                                ) : (
+                                    <div className="avatar-placeholder inspect-candidate-avatar">
+                                        {(selectedHostInspectModal.fullName || selectedHostInspectModal.name || selectedHostInspectModal.username || "U")[0].toUpperCase()}
+                                    </div>
+                                )}
+                                <div className="inspect-candidate-meta">
+                                    <h3 className="candidate-name flex-cell-center gap-2">
+                                        {selectedHostInspectModal.fullName || selectedHostInspectModal.name || selectedHostInspectModal.username}
+                                        {Boolean(selectedHostInspectModal.isHostVerified || selectedHostInspectModal.hostVerified) ? (
+                                            <span className="hq-badge state-solved"><ShieldCheck size={12}/> Verified Host</span>
+                                        ) : (
+                                            <span className="hq-badge state-attempted"><Clock size={12}/> Verification Pending</span>
+                                        )}
+                                    </h3>
+                                    <span className="candidate-submeta">
+                                        @{selectedHostInspectModal.username} • {selectedHostInspectModal.email}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* SUBMITTED INSTITUTION & ORGANIZATION DETAILS */}
+                            {(() => {
+                                const parsed = parseOrganizationDetails(selectedHostInspectModal.organizationDetails);
+                                const displayOrg = selectedHostInspectModal.institution || selectedHostInspectModal.organization || parsed.company;
+                                return (
+                                    <div className="inspect-detail-card mb-3">
+                                        <h4 className="inspect-card-title flex-cell-center gap-1"><Building2 size={14} /> Submitted Organization Credentials & Motivation</h4>
+                                        <div className="flex-cell-center gap-2 flex-wrap mb-2" style={{ marginTop: '6px' }}>
+                                            {displayOrg && <span className="hq-tag-pill role-pill font-bold">Org: {displayOrg}</span>}
+                                            {parsed.role && <span className="hq-tag-pill role-pill font-bold">Role: {parsed.role}</span>}
+                                            {parsed.volume && <span className="hq-tag-pill vol-pill font-bold">Volume: {parsed.volume}</span>}
+                                            {parsed.useCase && <span className="hq-tag-pill use-pill font-bold">Case: {parsed.useCase}</span>}
+                                        </div>
+                                        <div className="inspect-card-content" style={{ marginTop: '8px' }}>
+                                            {selectedHostInspectModal.organizationDetails || "No organization details provided by candidate."}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
+                            {/* CANDIDATE PROFILE DOSSIER GRID */}
+                            <div className="inspect-dossier-grid mb-3">
+                                <div className="dossier-item">
+                                    <span className="dossier-label"><GraduationCap size={12}/> Institution / University</span>
+                                    <span className="dossier-value">{selectedHostInspectModal.institution || "Not specified"}</span>
+                                </div>
+                                <div className="dossier-item">
+                                    <span className="dossier-label"><Award size={12}/> Degree / Specialization</span>
+                                    <span className="dossier-value">{selectedHostInspectModal.degree || "Not specified"}</span>
+                                </div>
+                                <div className="dossier-item">
+                                    <span className="dossier-label"><Calendar size={12}/> Graduation Year</span>
+                                    <span className="dossier-value">{selectedHostInspectModal.graduationYear || "N/A"}</span>
+                                </div>
+                                <div className="dossier-item">
+                                    <span className="dossier-label"><MapPin size={12}/> Location</span>
+                                    <span className="dossier-value">{selectedHostInspectModal.location || "Not specified"}</span>
+                                </div>
+                            </div>
+
+                            {/* SKILLS & BIO */}
+                            {selectedHostInspectModal.skills && (
+                                <div className="inspect-detail-card mb-3">
+                                    <h4 className="inspect-card-title flex-cell-center gap-1"><Code2 size={14} /> Technical Skills & Stack</h4>
+                                    <div className="flex-cell-center gap-1 flex-wrap" style={{ marginTop: '8px' }}>
+                                        {selectedHostInspectModal.skills.split(',').map((s, i) => (
+                                            <span key={i} className="hq-topic-tag">{s.trim()}</span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {selectedHostInspectModal.bio && (
+                                <div className="inspect-detail-card mb-3">
+                                    <h4 className="inspect-card-title flex-cell-center gap-1"><FileText size={14} /> Candidate Bio / Summary</h4>
+                                    <p className="text-dim text-sm" style={{ margin: '6px 0 0 0', lineHeight: '1.6' }}>{selectedHostInspectModal.bio}</p>
+                                </div>
+                            )}
+
+                            {/* SOCIAL / PORTFOLIO LINKS */}
+                            {(selectedHostInspectModal.githubUrl || selectedHostInspectModal.linkedinUrl || selectedHostInspectModal.portfolioUrl) && (
+                                <div className="inspect-detail-card mb-3">
+                                    <h4 className="inspect-card-title flex-cell-center gap-1"><Globe size={14} /> Links & Portfolios</h4>
+                                    <div className="flex-cell-center gap-3 flex-wrap" style={{ marginTop: '8px' }}>
+                                        {selectedHostInspectModal.githubUrl && (
+                                            <a href={selectedHostInspectModal.githubUrl} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-1 text-dark">
+                                                <Github size={12} /> GitHub Profile
+                                            </a>
+                                        )}
+                                        {selectedHostInspectModal.linkedinUrl && (
+                                            <a href={selectedHostInspectModal.linkedinUrl} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-1 text-dark">
+                                                <Linkedin size={12} /> LinkedIn Profile
+                                            </a>
+                                        )}
+                                        {selectedHostInspectModal.portfolioUrl && (
+                                            <a href={selectedHostInspectModal.portfolioUrl} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-1 text-dark">
+                                                <Globe size={12} /> Portfolio Website
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="hq-form-footer-action justify-between" style={{ padding: '16px 24px', backgroundColor: '#fafafa', borderTop: '1px solid #e4e4e7' }}>
+                            <button type="button" className="hq-discard-btn font-bold" onClick={() => setSelectedHostInspectModal(null)}>Close</button>
+                            
+                            <div className="flex-cell-center gap-2">
+                                <button
+                                    type="button"
+                                    className="hq-discard-btn flex-cell-center gap-1 font-bold reject-btn"
+                                    onClick={() => {
+                                        handleVerifyHost(selectedHostInspectModal.id, false);
+                                        setSelectedHostInspectModal(null);
+                                    }}
+                                >
+                                    <ShieldBan size={14}/> Reject Application
+                                </button>
+                                <button
+                                    type="button"
+                                    className="hq-submit-btn flex-cell-center gap-1 font-bold accept-btn"
+                                    onClick={() => {
+                                        handleVerifyHost(selectedHostInspectModal.id, true);
+                                        setSelectedHostInspectModal(null);
+                                    }}
+                                >
+                                    <ShieldCheck size={14}/> Grant Host Privileges
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -95,8 +95,7 @@ public class AdminController {
     @Transactional(readOnly = true)
     public ResponseEntity<List<Map<String, Object>>> getPendingHostRequests() {
         List<Map<String, Object>> pendingRequests = userRepository.findAll().stream()
-                .filter(u -> !u.isHostVerified() 
-                         && u.getOrganizationDetails() != null 
+                .filter(u -> u.getOrganizationDetails() != null 
                          && !u.getOrganizationDetails().isBlank())
                 .map(u -> {
                     Map<String, Object> map = new HashMap<>();
@@ -106,8 +105,12 @@ public class AdminController {
                     map.put("fullName", u.getFullName());
                     map.put("name", u.getFullName());
                     map.put("profilePic", u.getProfilePic());
+                    map.put("institution", u.getInstitution());
+                    map.put("organization", u.getInstitution());
                     map.put("organizationDetails", u.getOrganizationDetails());
                     map.put("isHostVerified", u.isHostVerified());
+                    map.put("hostVerified", u.isHostVerified());
+                    map.put("createdAt", u.getCreatedAt());
                     return map;
                 })
                 .collect(Collectors.toList());

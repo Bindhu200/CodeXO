@@ -32,9 +32,16 @@ export default function ChatBot() {
     try {
       const response = await askChatBot(userText);
       
+      let botResponseText = "Sorry, I couldn't process that.";
+      if (typeof response.data === "string") {
+        botResponseText = response.data;
+      } else if (response.data && typeof response.data === "object") {
+        botResponseText = response.data.output || response.data.message || response.data.text || JSON.stringify(response.data);
+      }
+      
       setMessages((prev) => [
         ...prev, 
-        { role: "bot", text: response.data || "Sorry, I couldn't process that." }
+        { role: "bot", text: botResponseText }
       ]);
     } catch (error) {
       console.error("Chat error:", error);

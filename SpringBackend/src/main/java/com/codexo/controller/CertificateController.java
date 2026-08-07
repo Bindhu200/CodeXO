@@ -21,9 +21,32 @@ public class CertificateController {
     private final UserRepository userRepository;
 
     @GetMapping("/admin/all")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<List<CertificateDto>> getAllCertificates() {
         return ResponseEntity.ok(certificateService.getAllCertificates());
+    }
+
+    @PostMapping("/admin/issue")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    public ResponseEntity<?> issueManualCertificate(@RequestBody java.util.Map<String, String> payload) {
+        try {
+            String userTarget = payload.get("username");
+            if (userTarget == null || userTarget.isBlank()) {
+                userTarget = payload.get("email");
+            }
+            String title = payload.get("title");
+            String description = payload.get("description");
+            String milestoneType = payload.get("milestoneType");
+
+            if (userTarget == null || userTarget.isBlank()) {
+                return ResponseEntity.badRequest().body("Target username or email is required.");
+            }
+
+            CertificateDto dto = certificateService.issueManualCertificate(userTarget, title, description, milestoneType);
+            return ResponseEntity.ok(dto);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 
     @GetMapping("/my")

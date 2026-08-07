@@ -125,6 +125,11 @@ public class UserServiceImpl implements UserService {
             user.setOrganizationDetails(userDto.getOrganizationDetails());
         }
 
+        user.setHostVerified(userDto.isHostVerified());
+        if (userDto.getRole() != null) {
+            user.setRole(userDto.getRole());
+        }
+
         user.setUpdatedAt(LocalDateTime.now());
 
         User updatedUser = userRepository.save(user);

@@ -33,11 +33,12 @@ public class ChatService {
     private final RestTemplate restTemplate;
 
     private static final String[] MODEL_FALLBACK_CHAIN = {
-            "gemini-3.6-flash",
-            "gemini-3.5-flash",
-            "gemini-3.1-flash-lite"
+        "gemini-3.6-flash",
+        "gemini-flash-latest",
+        "gemini-3.1-flash-lite",
+        "gemini-2.0-flash-lite"
     };
-
+	
     public ChatService(UserRepository userRepository, SubmissionRepository submissionRepository) {
         this.userRepository = userRepository;
         this.submissionRepository = submissionRepository;
@@ -149,10 +150,24 @@ public class ChatService {
                     return null;
                 }
 
-                return candidates.get(0)
-                         .path("content")
-                         .path("parts").get(0)
-                         .path("text").asText();
+                // FIX: Safely iterate through all parts in candidates[0].content.parts to extract text content,
+                // handling modern Gemini models that include reasoning/thought signature parts before text parts.
+                JsonNode parts = candidates.get(0).path("content").path("parts");
+                if (parts.isArray()) {
+                    StringBuilder responseText = new StringBuilder();
+                    for (JsonNode partNode : parts) {
+                        if (partNode.has("text") && !partNode.path("text").asText().isBlank()) {
+                            if (responseText.length() > 0) {
+                                responseText.append("\n");
+                            }
+                            responseText.append(partNode.path("text").asText());
+                        }
+                    }
+                    if (responseText.length() > 0) {
+                        return responseText.toString();
+                    }
+                }
+                return null;
 
             } catch (HttpServerErrorException e) {
                 log.warn("Gemini server error on model {} (Attempt {}/{}): {}", model, attempt, maxAttempts, e.getStatusCode());
@@ -163,7 +178,6 @@ public class ChatService {
                 backoffMillis *= 2; 
 
             } catch (HttpClientErrorException e) {
-                // Safely isolated block: Prevents 4xx errors from bubbling up to security filter chains
                 log.error("Gemini Client Error (4xx) on model {}: Status={}, Response={}", model, e.getStatusCode(), e.getResponseBodyAsString());
                 return isLastModel ? "⚠️ AI Configuration issue or API key restriction encountered. Check server logs." : null;
                 

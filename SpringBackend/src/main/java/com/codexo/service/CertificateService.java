@@ -87,6 +87,28 @@ public class CertificateService {
         Certificate saved = certificateRepository.save(cert);
         return mapToDto(saved);
     }
+
+    @Transactional
+    public CertificateDto issueManualCertificate(String usernameOrEmail, String title, String description, String milestoneType) {
+        User user = userRepository.findByUsername(usernameOrEmail)
+                .orElseGet(() -> userRepository.findByEmail(usernameOrEmail)
+                        .orElseThrow(() -> new IllegalArgumentException("User not found: " + usernameOrEmail)));
+
+        String hash = "CXO-M-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String mType = (milestoneType != null && !milestoneType.isBlank()) ? milestoneType.toUpperCase() : "MANUAL_AWARD";
+
+        Certificate cert = Certificate.builder()
+                .certificateHash(hash)
+                .user(user)
+                .milestoneType(mType)
+                .title(title != null && !title.isBlank() ? title : "CodeXO Custom Achievement Certificate")
+                .description(description != null && !description.isBlank() ? description : "Granted directly by administrative authorization.")
+                .issuedAt(LocalDateTime.now())
+                .build();
+
+        Certificate saved = certificateRepository.save(cert);
+        return mapToDto(saved);
+    }
     // ----------------------------------------------
 
     @Transactional(readOnly = true)

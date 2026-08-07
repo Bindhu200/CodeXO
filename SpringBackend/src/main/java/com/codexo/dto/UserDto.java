@@ -34,7 +34,22 @@ public class UserDto {
     private boolean active;
 
     private String profilePic;
+    
+    @com.fasterxml.jackson.annotation.JsonProperty("isHostVerified")
     private boolean isHostVerified;
+
+    public boolean isHostVerified() {
+        return isHostVerified;
+    }
+
+    public boolean getHostVerified() {
+        return isHostVerified;
+    }
+
+    public void setHostVerified(boolean hostVerified) {
+        this.isHostVerified = hostVerified;
+    }
+
     private String organizationDetails;
 
     private String phone;

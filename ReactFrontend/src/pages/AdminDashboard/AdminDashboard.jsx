@@ -13,7 +13,7 @@ import {
     RefreshCw, HardDrive, BookOpen, Globe, Plus, Lock, Building2,
     Flame, ChevronLeft, ChevronRight, CheckSquare, Square, FolderPlus, Eye, Play,
     FileText, Printer, GraduationCap, Github, Linkedin, Mail, Send, ClipboardList,
-    IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge, ShieldCheck, ShieldBan, Book, ChevronDown, MapPin, XCircle
+    IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge, ShieldCheck, ShieldBan, Book, ChevronDown, MapPin, XCircle, Briefcase
 } from "lucide-react";
 
 function useCountUp(target, duration = 700) {
@@ -86,20 +86,26 @@ const extractArray = (data) => {
 const parseOrganizationDetails = (detailsStr) => {
     if (!detailsStr) return {};
     const result = {};
+    const unparsed = [];
     const lines = detailsStr.split("\n");
     lines.forEach(line => {
         const colonIdx = line.indexOf(":");
         if (colonIdx !== -1) {
             const key = line.substring(0, colonIdx).trim().toLowerCase();
             const val = line.substring(colonIdx + 1).trim();
+            if (!val) return;
             if (key.includes("company") || key.includes("org")) result.company = val;
             else if (key.includes("role") || key.includes("designation")) result.role = val;
             else if (key.includes("volume") || key.includes("candidate")) result.volume = val;
             else if (key.includes("website")) result.website = val;
             else if (key.includes("linkedin")) result.linkedIn = val;
             else if (key.includes("use case") || key.includes("case")) result.useCase = val;
+            else unparsed.push(line.trim());
+        } else if (line.trim()) {
+            unparsed.push(line.trim());
         }
     });
+    if (unparsed.length > 0) result.unparsed = unparsed;
     return result;
 };
 
@@ -1360,25 +1366,24 @@ function AdminDashboard() {
                     </nav>
                 </div>
 
-                <div className="hq-sidebar-bottom-group">
-                    <div className="hq-sidebar-user-tag">
-                        <div className="avatar-placeholder admin-avatar" style={{backgroundColor: '#ef4444', color: 'white'}}>
-                            {getProfileImageSrc(user?.profilePic) ? (
-                                <img src={getProfileImageSrc(user.profilePic)} alt="Admin" style={{width: '100%', height: '100%', borderRadius: '6px', objectFit: 'cover'}} />
-                            ) : (
-                                (user?.fullName || user?.name || "A")[0].toUpperCase()
-                            )}
-                        </div>
-                        <div className="user-meta">
-                            <h4>{user?.fullName || user?.name || "Administrator"}</h4>
-                            <span>@{user?.username || "admin"}</span>
-                        </div>
+                <div className="hq-sidebar-user-tag">
+                    <div className="avatar-placeholder admin-avatar" style={{backgroundColor: '#ef4444', color: 'white'}}>
+                        {getProfileImageSrc(user?.profilePic) ? (
+                            <img src={getProfileImageSrc(user.profilePic)} alt="Admin" style={{width: '100%', height: '100%', borderRadius: '6px', objectFit: 'cover'}} />
+                        ) : (
+                            (user?.fullName || user?.name || "A")[0].toUpperCase()
+                        )}
                     </div>
-
-                    <button aria-label="Log Out" className="hq-logout-btn flex-cell-center" onClick={logout}>
-                        <LogOut size={15} /> <span>Log Out</span>
-                    </button>
+                    <div className="user-meta">
+                        <h4>{user?.fullName || user?.name || "Administrator"}</h4>
+                        <span>@{user?.username || "admin"}</span>
+                    </div>
+                    <ChevronRight size={14} className="profile-arrow" />
                 </div>
+
+                <button aria-label="Log Out" type="button" className="hq-logout-btn flex-cell-center" onClick={logout}>
+                    <LogOut size={14} className="inline-spacer" /> <span>Log Out</span>
+                </button>
             </aside>
 
             <main className="hq-stage custom-scroll">
@@ -1817,73 +1822,75 @@ function AdminDashboard() {
                                     <div className="report-kpi-card">
                                         <div className="kpi-card-header">
                                             <span className="kpi-title">Total Developers</span>
-                                            <Users size={16} className="text-blue" />
+                                            <div className="kpi-icon-badge qa-tint-blue"><Users size={15} /></div>
                                         </div>
                                         <div className="kpi-value">{reportCalculations.totalUsers}</div>
-                                        <div className="kpi-subtext">
-                                            <span><span className="dot bg-admin"></span> Hosts: {reportCalculations.verifiedHostsCount}</span>
-                                            <span><span className="dot bg-user"></span> Admins: {reportCalculations.adminsCount}</span>
+                                        <div className="kpi-breakdown">
+                                            <span className="kpi-dot-item"><span className="dot bg-user"></span> Devs: <strong>{reportCalculations.stdDevsCount}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-hosts"></span> Hosts: <strong>{reportCalculations.verifiedHostsCount}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-admin"></span> Admins: <strong>{reportCalculations.adminsCount}</strong></span>
                                         </div>
                                     </div>
 
                                     <div className="report-kpi-card">
                                         <div className="kpi-card-header">
                                             <span className="kpi-title">Problem Repository</span>
-                                            <Database size={16} className="text-emerald" />
+                                            <div className="kpi-icon-badge qa-tint-green"><Database size={15} /></div>
                                         </div>
                                         <div className="kpi-value">{reportCalculations.totalProblems}</div>
-                                        <div className="kpi-subtext">
-                                            <span><span className="dot bg-easy"></span> Easy: {reportCalculations.easy}</span>
-                                            <span><span className="dot bg-medium"></span> Med: {reportCalculations.med}</span>
-                                            <span><span className="dot bg-hard"></span> Hard: {reportCalculations.hard}</span>
+                                        <div className="kpi-breakdown">
+                                            <span className="kpi-dot-item"><span className="dot bg-easy"></span> Easy: <strong>{reportCalculations.easy}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-medium"></span> Med: <strong>{reportCalculations.med}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-hard"></span> Hard: <strong>{reportCalculations.hard}</strong></span>
                                         </div>
                                     </div>
 
                                     <div className="report-kpi-card">
                                         <div className="kpi-card-header">
                                             <span className="kpi-title">Assessment Arenas</span>
-                                            <ClipboardList size={16} className="text-purple" />
+                                            <div className="kpi-icon-badge qa-tint-purple"><ClipboardList size={15} /></div>
                                         </div>
                                         <div className="kpi-value">{reportCalculations.totalContests}</div>
-                                        <div className="kpi-subtext">
-                                            <span><span className="dot bg-live"></span> Live: {aggregatedMetrics.liveContests}</span>
-                                            <span><span className="dot bg-concluded"></span> Ended: {aggregatedMetrics.endedContests}</span>
+                                        <div className="kpi-breakdown">
+                                            <span className="kpi-dot-item"><span className="dot bg-live"></span> Live: <strong>{aggregatedMetrics.liveContests}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-concluded"></span> Ended: <strong>{aggregatedMetrics.endedContests}</strong></span>
                                         </div>
                                     </div>
 
                                     <div className="report-kpi-card">
                                         <div className="kpi-card-header">
                                             <span className="kpi-title">Issued Credentials</span>
-                                            <Award size={16} className="text-amber" />
+                                            <div className="kpi-icon-badge qa-tint-amber"><Award size={15} /></div>
                                         </div>
                                         <div className="kpi-value">{certificates.length}</div>
-                                        <div className="kpi-subtext">
-                                            <span>Vanguard: {pro250Count}</span>
-                                            <span>Senior: {master500Count}</span>
+                                        <div className="kpi-breakdown">
+                                            <span className="kpi-dot-item"><span className="dot bg-vanguard"></span> Vanguard: <strong>{pro250Count}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-senior"></span> Senior: <strong>{master500Count}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-grandmaster"></span> GM: <strong>{expert1000Count}</strong></span>
                                         </div>
                                     </div>
 
                                     <div className="report-kpi-card">
                                         <div className="kpi-card-header">
                                             <span className="kpi-title">Support Resolution</span>
-                                            <LifeBuoy size={16} className="text-cyan" />
+                                            <div className="kpi-icon-badge qa-tint-cyan"><LifeBuoy size={15} /></div>
                                         </div>
                                         <div className="kpi-value">{reportCalculations.slaPct}%</div>
-                                        <div className="kpi-subtext">
-                                            <span>Resolved: {reportCalculations.resolved}</span>
-                                            <span>Open: {reportCalculations.open}</span>
+                                        <div className="kpi-breakdown">
+                                            <span className="kpi-dot-item"><span className="dot bg-resolved"></span> Closed: <strong>{reportCalculations.resolved}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-open"></span> Open: <strong>{reportCalculations.open}</strong></span>
                                         </div>
                                     </div>
 
                                     <div className="report-kpi-card">
                                         <div className="kpi-card-header">
                                             <span className="kpi-title">Host Verification</span>
-                                            <ShieldCheck size={16} className="text-emerald" />
+                                            <div className="kpi-icon-badge qa-tint-green"><ShieldCheck size={15} /></div>
                                         </div>
                                         <div className="kpi-value">{hostRequests.length}</div>
-                                        <div className="kpi-subtext">
-                                            <span>Verified: {reportCalculations.verifiedHostsCount}</span>
-                                            <span>Pending: {reportCalculations.pendingHostReqs}</span>
+                                        <div className="kpi-breakdown">
+                                            <span className="kpi-dot-item"><span className="dot bg-verified"></span> Verified: <strong>{reportCalculations.verifiedHostsCount}</strong></span>
+                                            <span className="kpi-dot-item"><span className="dot bg-pending"></span> Pending: <strong>{reportCalculations.pendingHostReqs}</strong></span>
                                         </div>
                                     </div>
                                 </div>
@@ -1899,29 +1906,34 @@ function AdminDashboard() {
                                             </div>
                                             <span className="activity-total-tag">{reportCalculations.totalProblems} Total</span>
                                         </div>
-                                        <div className="chart-card-body flex-cell-center flex-column">
+                                        <div className="chart-card-body flex-cell-center flex-column justify-between p-3">
                                             <div className="svg-donut-wrapper mb-3">
                                                 <svg viewBox="0 0 160 160" className="svg-donut-chart">
-                                                    <circle
-                                                        cx="80" cy="80" r="55" fill="none"
-                                                        stroke="#10b981" strokeWidth="20"
-                                                        strokeDasharray={`${(reportCalculations.easyPct / 100) * 345.5} 345.5`}
-                                                        strokeDashoffset="0"
-                                                    />
-                                                    <circle
-                                                        cx="80" cy="80" r="55" fill="none"
-                                                        stroke="#f59e0b" strokeWidth="20"
-                                                        strokeDasharray={`${(reportCalculations.medPct / 100) * 345.5} 345.5`}
-                                                        strokeDashoffset={`-${(reportCalculations.easyPct / 100) * 345.5}`}
-                                                    />
-                                                    <circle
-                                                        cx="80" cy="80" r="55" fill="none"
-                                                        stroke="#ef4444" strokeWidth="20"
-                                                        strokeDasharray={`${(reportCalculations.hardPct / 100) * 345.5} 345.5`}
-                                                        strokeDashoffset={`-${((reportCalculations.easyPct + reportCalculations.medPct) / 100) * 345.5}`}
-                                                    />
-                                                    <text x="80" y="75" textAnchor="middle" className="donut-center-val">{reportCalculations.totalProblems}</text>
-                                                    <text x="80" y="93" textAnchor="middle" className="donut-center-lbl">Problems</text>
+                                                    <circle cx="80" cy="80" r="55" fill="none" stroke="#f4f4f5" strokeWidth="20" />
+                                                    {reportCalculations.totalProblems > 0 && (
+                                                        <>
+                                                            <circle
+                                                                cx="80" cy="80" r="55" fill="none"
+                                                                stroke="#10b981" strokeWidth="20"
+                                                                strokeDasharray={`${(reportCalculations.easyPct / 100) * 345.57} 345.57`}
+                                                                strokeDashoffset="0"
+                                                            />
+                                                            <circle
+                                                                cx="80" cy="80" r="55" fill="none"
+                                                                stroke="#f59e0b" strokeWidth="20"
+                                                                strokeDasharray={`${(reportCalculations.medPct / 100) * 345.57} 345.57`}
+                                                                strokeDashoffset={`-${(reportCalculations.easyPct / 100) * 345.57}`}
+                                                            />
+                                                            <circle
+                                                                cx="80" cy="80" r="55" fill="none"
+                                                                stroke="#ef4444" strokeWidth="20"
+                                                                strokeDasharray={`${(reportCalculations.hardPct / 100) * 345.57} 345.57`}
+                                                                strokeDashoffset={`-${((reportCalculations.easyPct + reportCalculations.medPct) / 100) * 345.57}`}
+                                                            />
+                                                        </>
+                                                    )}
+                                                    <text x="80" y="74" textAnchor="middle" className="donut-center-val">{reportCalculations.totalProblems}</text>
+                                                    <text x="80" y="92" textAnchor="middle" className="donut-center-lbl">Problems</text>
                                                 </svg>
                                             </div>
 
@@ -1954,44 +1966,46 @@ function AdminDashboard() {
                                             </div>
                                             <span className="activity-total-tag">{reportCalculations.totalUsers} Accounts</span>
                                         </div>
-                                        <div className="chart-card-body flex-cell-center flex-column justify-between">
-                                            <div className="svg-barchart-container mb-3" style={{ height: '150px', width: '100%' }}>
-                                                <svg viewBox="0 0 300 140" className="svg-barchart">
-                                                    <line x1="30" y1="20" x2="290" y2="20" stroke="#f4f4f5" strokeDasharray="3 3" />
-                                                    <line x1="30" y1="60" x2="290" y2="60" stroke="#f4f4f5" strokeDasharray="3 3" />
-                                                    <line x1="30" y1="100" x2="290" y2="100" stroke="#f4f4f5" strokeDasharray="3 3" />
-                                                    <line x1="30" y1="120" x2="290" y2="120" stroke="#e4e4e7" strokeWidth="1.5" />
+                                        <div className="chart-card-body flex-cell-center flex-column justify-between p-3">
+                                            <div className="svg-barchart-container mb-3" style={{ height: '140px', width: '100%' }}>
+                                                <svg viewBox="0 0 300 130" className="svg-barchart">
+                                                    <line x1="20" y1="20" x2="280" y2="20" stroke="#f4f4f5" strokeDasharray="3 3" />
+                                                    <line x1="20" y1="50" x2="280" y2="50" stroke="#f4f4f5" strokeDasharray="3 3" />
+                                                    <line x1="20" y1="80" x2="280" y2="80" stroke="#f4f4f5" strokeDasharray="3 3" />
+                                                    <line x1="20" y1="105" x2="280" y2="105" stroke="#e4e4e7" strokeWidth="1.5" />
 
                                                     {(() => {
                                                         const maxVal = Math.max(reportCalculations.stdDevsCount, reportCalculations.verifiedHostsCount, reportCalculations.adminsCount, reportCalculations.pendingHostReqs, 1);
-                                                        const h1 = Math.max(15, Math.round((reportCalculations.stdDevsCount / maxVal) * 90));
-                                                        const h2 = Math.max(15, Math.round((reportCalculations.verifiedHostsCount / maxVal) * 90));
-                                                        const h3 = Math.max(15, Math.round((reportCalculations.adminsCount / maxVal) * 90));
-                                                        const h4 = Math.max(15, Math.round((reportCalculations.pendingHostReqs / maxVal) * 90));
+                                                        const hMax = 75;
+                                                        const h1 = Math.max(10, Math.round((reportCalculations.stdDevsCount / maxVal) * hMax));
+                                                        const h2 = Math.max(10, Math.round((reportCalculations.verifiedHostsCount / maxVal) * hMax));
+                                                        const h3 = Math.max(10, Math.round((reportCalculations.adminsCount / maxVal) * hMax));
+                                                        const h4 = Math.max(10, Math.round((reportCalculations.pendingHostReqs / maxVal) * hMax));
                                                         return (
                                                             <>
-                                                                <rect x="50" y={120 - h1} width="35" height={h1} rx="4" fill="#3b82f6" />
-                                                                <text x="67" y={112 - h1} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.stdDevsCount}</text>
-                                                                <text x="67" y="134" textAnchor="middle" className="bar-axis-lbl">Devs</text>
+                                                                <rect x="30" y={105 - h1} width="36" height={h1} rx="4" fill="#3b82f6" />
+                                                                <text x="48" y={Math.max(14, 105 - h1 - 5)} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.stdDevsCount}</text>
+                                                                <text x="48" y="122" textAnchor="middle" className="bar-axis-lbl">Devs</text>
 
-                                                                <rect x="115" y={120 - h2} width="35" height={h2} rx="4" fill="#10b981" />
-                                                                <text x="132" y={112 - h2} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.verifiedHostsCount}</text>
-                                                                <text x="132" y="134" textAnchor="middle" className="bar-axis-lbl">Hosts</text>
+                                                                <rect x="95" y={105 - h2} width="36" height={h2} rx="4" fill="#10b981" />
+                                                                <text x="113" y={Math.max(14, 105 - h2 - 5)} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.verifiedHostsCount}</text>
+                                                                <text x="113" y="122" textAnchor="middle" className="bar-axis-lbl">Hosts</text>
 
-                                                                <rect x="180" y={120 - h3} width="35" height={h3} rx="4" fill="#ef4444" />
-                                                                <text x="197" y={112 - h3} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.adminsCount}</text>
-                                                                <text x="197" y="134" textAnchor="middle" className="bar-axis-lbl">Admins</text>
+                                                                <rect x="160" y={105 - h3} width="36" height={h3} rx="4" fill="#ef4444" />
+                                                                <text x="178" y={Math.max(14, 105 - h3 - 5)} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.adminsCount}</text>
+                                                                <text x="178" y="122" textAnchor="middle" className="bar-axis-lbl">Admins</text>
 
-                                                                <rect x="245" y={120 - h4} width="35" height={h4} rx="4" fill="#f59e0b" />
-                                                                <text x="262" y={112 - h4} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.pendingHostReqs}</text>
-                                                                <text x="262" y="134" textAnchor="middle" className="bar-axis-lbl">Pending</text>
+                                                                <rect x="225" y={105 - h4} width="36" height={h4} rx="4" fill="#f59e0b" />
+                                                                <text x="243" y={Math.max(14, 105 - h4 - 5)} textAnchor="middle" className="bar-tag font-mono">{reportCalculations.pendingHostReqs}</text>
+                                                                <text x="243" y="122" textAnchor="middle" className="bar-axis-lbl">Pending</text>
                                                             </>
                                                         );
                                                     })()}
                                                 </svg>
                                             </div>
                                             <div className="report-bar-footer-text text-dim text-xs text-center">
-                                                Verified Hosts represent <strong>{users.length ? Math.round((reportCalculations.verifiedHostsCount / users.length) * 100) : 0}%</strong> of platform account base.
+                                                <span className="dot bg-hosts inline-spacer"></span>
+                                                Verified Hosts represent <strong>{users.length ? Math.round((reportCalculations.verifiedHostsCount / users.length) * 100) : 0}%</strong> of total user base.
                                             </div>
                                         </div>
                                     </div>
@@ -2005,25 +2019,25 @@ function AdminDashboard() {
                                             </div>
                                             <span className="activity-total-tag">{reportCalculations.totalTickets} Tickets</span>
                                         </div>
-                                        <div className="chart-card-body flex-cell-center flex-column justify-between">
-                                            <div className="svg-gauge-wrapper mb-2" style={{ width: '160px', height: '95px' }}>
-                                                <svg viewBox="0 0 160 95" className="svg-gauge-chart">
-                                                    <path d="M 20 85 A 60 60 0 0 1 140 85" fill="none" stroke="#f4f4f5" strokeWidth="16" strokeLinecap="round" />
+                                        <div className="chart-card-body flex-cell-center flex-column justify-between p-3">
+                                            <div className="svg-gauge-wrapper mb-2" style={{ width: '160px', height: '90px' }}>
+                                                <svg viewBox="0 0 160 85" className="svg-gauge-chart">
+                                                    <path d="M 15 75 A 65 65 0 0 1 145 75" fill="none" stroke="#f4f4f5" strokeWidth="14" strokeLinecap="round" />
                                                     <path
-                                                        d="M 20 85 A 60 60 0 0 1 140 85"
+                                                        d="M 15 75 A 65 65 0 0 1 145 75"
                                                         fill="none"
                                                         stroke="#06b6d4"
-                                                        strokeWidth="16"
+                                                        strokeWidth="14"
                                                         strokeLinecap="round"
-                                                        strokeDasharray="188.5"
-                                                        strokeDashoffset={188.5 - (reportCalculations.slaPct / 100) * 188.5}
+                                                        strokeDasharray="204.2"
+                                                        strokeDashoffset={204.2 - (reportCalculations.slaPct / 100) * 204.2}
                                                     />
-                                                    <text x="80" y="70" textAnchor="middle" className="gauge-val font-mono">{reportCalculations.slaPct}%</text>
-                                                    <text x="80" y="85" textAnchor="middle" className="gauge-lbl">SLA Resolution Rate</text>
+                                                    <text x="80" y="52" textAnchor="middle" className="gauge-val font-mono">{reportCalculations.slaPct}%</text>
+                                                    <text x="80" y="68" textAnchor="middle" className="gauge-lbl">SLA Resolution Rate</text>
                                                 </svg>
                                             </div>
 
-                                            <div className="sla-status-pill-badge mb-2">
+                                            <div className="sla-status-pill-badge mb-1">
                                                 <CheckCircle2 size={12} className="text-emerald" />
                                                 <span>SLA Target Met ({reportCalculations.resolved} Closed / {reportCalculations.open} Open)</span>
                                             </div>
@@ -4903,11 +4917,11 @@ function AdminDashboard() {
                     <div className="admin-modal-card hq-settings-card-frame candidate-inspect-modal-width" onClick={(e) => e.stopPropagation()}>
                         <div className="settings-frame-header justify-between">
                             <div className="flex-cell-center gap-2">
-                                <ShieldCheck size={16} className="text-emerald" />
-                                <h3>Host Candidate Application Dossier</h3>
+                                <ShieldCheck size={18} className="text-emerald" />
+                                <h3>Host Application Inspection Dossier</h3>
                             </div>
                             <button aria-label="Dismiss Modal" type="button" className="hq-alert-dismiss" onClick={() => setSelectedHostInspectModal(null)}>
-                                <X size={14} />
+                                <X size={15} />
                             </button>
                         </div>
 
@@ -4936,113 +4950,173 @@ function AdminDashboard() {
                                 </div>
                             </div>
 
-                            {/* SUBMITTED INSTITUTION & ORGANIZATION DETAILS */}
+                            {/* SUBMITTED HOST ORGANIZATION CREDENTIALS */}
                             {(() => {
                                 const parsed = parseOrganizationDetails(selectedHostInspectModal.organizationDetails);
-                                const displayOrg = selectedHostInspectModal.institution || selectedHostInspectModal.organization || parsed.company;
+                                const companyName = parsed.company || selectedHostInspectModal.organization || (selectedHostInspectModal.institution && !parsed.company ? selectedHostInspectModal.institution : "");
+                                const roleTitle = parsed.role;
+                                const candidateVol = parsed.volume;
+                                const useCaseText = parsed.useCase;
+                                const extraNotes = parsed.unparsed?.join("\n");
+
+                                const websiteUrl = parsed.website || selectedHostInspectModal.portfolioUrl;
+                                const linkedinUrl = parsed.linkedIn || selectedHostInspectModal.linkedinUrl;
+                                const githubUrl = selectedHostInspectModal.githubUrl;
+
                                 return (
-                                    <div className="inspect-detail-card mb-3">
-                                        <h4 className="inspect-card-title flex-cell-center gap-1"><Building2 size={14} /> Submitted Organization Credentials & Motivation</h4>
-                                        <div className="flex-cell-center gap-2 flex-wrap mb-2" style={{ marginTop: '6px' }}>
-                                            {displayOrg && <span className="hq-tag-pill role-pill font-bold">Org: {displayOrg}</span>}
-                                            {parsed.role && <span className="hq-tag-pill role-pill font-bold">Role: {parsed.role}</span>}
-                                            {parsed.volume && <span className="hq-tag-pill vol-pill font-bold">Volume: {parsed.volume}</span>}
-                                            {parsed.useCase && <span className="hq-tag-pill use-pill font-bold">Case: {parsed.useCase}</span>}
+                                    <>
+                                        <div className="inspect-detail-card mb-3">
+                                            <h4 className="inspect-card-title flex-cell-center gap-2">
+                                                <Building2 size={15} className="text-emerald" /> Submitted Organization & Verification Details
+                                            </h4>
+                                            <div className="inspect-org-grid">
+                                                <div className="inspect-org-item">
+                                                    <span className="org-label"><Building2 size={12}/> Company / Organization</span>
+                                                    <span className="org-value">{companyName || "Not specified"}</span>
+                                                </div>
+                                                <div className="inspect-org-item">
+                                                    <span className="org-label"><Briefcase size={12}/> Role / Designation</span>
+                                                    <span className="org-value">{roleTitle || "Host Applicant"}</span>
+                                                </div>
+                                                <div className="inspect-org-item">
+                                                    <span className="org-label"><Users size={12}/> Expected Candidate Volume</span>
+                                                    <span className="org-value">{candidateVol || "Not specified"}</span>
+                                                </div>
+                                                <div className="inspect-org-item">
+                                                    <span className="org-label"><ShieldCheck size={12}/> Account Role</span>
+                                                    <span className="org-value">{selectedHostInspectModal.role || "USER"}</span>
+                                                </div>
+                                                {useCaseText && (
+                                                    <div className="inspect-org-item full-width">
+                                                        <span className="org-label"><FileText size={12}/> Intended Use Case</span>
+                                                        <span className="org-value">{useCaseText}</span>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {extraNotes && (
+                                                <div className="inspect-extra-notes mt-2">
+                                                    <span className="org-label"><FileText size={12}/> Application Motivation & Notes</span>
+                                                    <p className="extra-notes-content">{extraNotes}</p>
+                                                </div>
+                                            )}
                                         </div>
-                                        <div className="inspect-card-content" style={{ marginTop: '8px' }}>
-                                            {selectedHostInspectModal.organizationDetails || "No organization details provided by candidate."}
-                                        </div>
-                                    </div>
+
+                                        {/* ACADEMIC & BACKGROUND DOSSIER */}
+                                        {(() => {
+                                            const validInst = selectedHostInspectModal.institution && selectedHostInspectModal.institution !== companyName && selectedHostInspectModal.institution !== "Not specified";
+                                            const validDegree = selectedHostInspectModal.degree && selectedHostInspectModal.degree !== "Not specified";
+                                            const validYear = selectedHostInspectModal.graduationYear && selectedHostInspectModal.graduationYear !== "Not specified";
+                                            const validLoc = selectedHostInspectModal.location && selectedHostInspectModal.location !== "Not specified";
+
+                                            if (!validInst && !validDegree && !validYear && !validLoc) return null;
+
+                                            return (
+                                                <div className="inspect-detail-card mb-3">
+                                                    <h4 className="inspect-card-title flex-cell-center gap-2">
+                                                        <GraduationCap size={15} className="text-blue" /> Academic & Personal Background
+                                                    </h4>
+                                                    <div className="inspect-dossier-grid">
+                                                        {validInst && (
+                                                            <div className="dossier-item">
+                                                                <span className="dossier-label"><GraduationCap size={12}/> Institution / University</span>
+                                                                <span className="dossier-value">{selectedHostInspectModal.institution}</span>
+                                                            </div>
+                                                        )}
+                                                        {validDegree && (
+                                                            <div className="dossier-item">
+                                                                <span className="dossier-label"><Award size={12}/> Degree / Specialization</span>
+                                                                <span className="dossier-value">{selectedHostInspectModal.degree}</span>
+                                                            </div>
+                                                        )}
+                                                        {validYear && (
+                                                            <div className="dossier-item">
+                                                                <span className="dossier-label"><Calendar size={12}/> Graduation Year</span>
+                                                                <span className="dossier-value">{selectedHostInspectModal.graduationYear}</span>
+                                                            </div>
+                                                        )}
+                                                        {validLoc && (
+                                                            <div className="dossier-item">
+                                                                <span className="dossier-label"><MapPin size={12}/> Location</span>
+                                                                <span className="dossier-value">{selectedHostInspectModal.location}</span>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+
+                                        {/* TECHNICAL SKILLS */}
+                                        {selectedHostInspectModal.skills && (
+                                            <div className="inspect-detail-card mb-3">
+                                                <h4 className="inspect-card-title flex-cell-center gap-2"><Code2 size={15} className="text-purple" /> Technical Skills & Stack</h4>
+                                                <div className="flex-cell-center gap-2 flex-wrap" style={{ marginTop: '8px' }}>
+                                                    {selectedHostInspectModal.skills.split(',').map((s, i) => (
+                                                        <span key={i} className="hq-topic-tag">{s.trim()}</span>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* CANDIDATE BIO */}
+                                        {selectedHostInspectModal.bio && (
+                                            <div className="inspect-detail-card mb-3">
+                                                <h4 className="inspect-card-title flex-cell-center gap-2"><FileText size={15} /> Candidate Summary</h4>
+                                                <p className="text-dim text-sm" style={{ margin: '6px 0 0 0', lineHeight: '1.6' }}>{selectedHostInspectModal.bio}</p>
+                                            </div>
+                                        )}
+
+                                        {/* DEDUPLICATED EXTERNAL LINKS */}
+                                        {(githubUrl || linkedinUrl || websiteUrl) && (
+                                            <div className="inspect-detail-card mb-3">
+                                                <h4 className="inspect-card-title flex-cell-center gap-2"><Globe size={15} className="text-amber" /> External Links & Verification Portfolios</h4>
+                                                <div className="flex-cell-center gap-2 flex-wrap" style={{ marginTop: '8px' }}>
+                                                    {githubUrl && (
+                                                        <a href={githubUrl.startsWith('http') ? githubUrl : `https://${githubUrl}`} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-2 text-dark">
+                                                            <Github size={13} /> GitHub Profile
+                                                        </a>
+                                                    )}
+                                                    {linkedinUrl && (
+                                                        <a href={linkedinUrl.startsWith('http') ? linkedinUrl : `https://${linkedinUrl}`} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-2 text-dark">
+                                                            <Linkedin size={13} /> LinkedIn Profile
+                                                        </a>
+                                                    )}
+                                                    {websiteUrl && (
+                                                        <a href={websiteUrl.startsWith('http') ? websiteUrl : `https://${websiteUrl}`} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-2 text-dark">
+                                                            <Globe size={13} /> Organization / Portfolio Website
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
                                 );
                             })()}
-
-                            {/* CANDIDATE PROFILE DOSSIER GRID */}
-                            <div className="inspect-dossier-grid mb-3">
-                                <div className="dossier-item">
-                                    <span className="dossier-label"><GraduationCap size={12}/> Institution / University</span>
-                                    <span className="dossier-value">{selectedHostInspectModal.institution || "Not specified"}</span>
-                                </div>
-                                <div className="dossier-item">
-                                    <span className="dossier-label"><Award size={12}/> Degree / Specialization</span>
-                                    <span className="dossier-value">{selectedHostInspectModal.degree || "Not specified"}</span>
-                                </div>
-                                <div className="dossier-item">
-                                    <span className="dossier-label"><Calendar size={12}/> Graduation Year</span>
-                                    <span className="dossier-value">{selectedHostInspectModal.graduationYear || "N/A"}</span>
-                                </div>
-                                <div className="dossier-item">
-                                    <span className="dossier-label"><MapPin size={12}/> Location</span>
-                                    <span className="dossier-value">{selectedHostInspectModal.location || "Not specified"}</span>
-                                </div>
-                            </div>
-
-                            {/* SKILLS & BIO */}
-                            {selectedHostInspectModal.skills && (
-                                <div className="inspect-detail-card mb-3">
-                                    <h4 className="inspect-card-title flex-cell-center gap-1"><Code2 size={14} /> Technical Skills & Stack</h4>
-                                    <div className="flex-cell-center gap-1 flex-wrap" style={{ marginTop: '8px' }}>
-                                        {selectedHostInspectModal.skills.split(',').map((s, i) => (
-                                            <span key={i} className="hq-topic-tag">{s.trim()}</span>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {selectedHostInspectModal.bio && (
-                                <div className="inspect-detail-card mb-3">
-                                    <h4 className="inspect-card-title flex-cell-center gap-1"><FileText size={14} /> Candidate Bio / Summary</h4>
-                                    <p className="text-dim text-sm" style={{ margin: '6px 0 0 0', lineHeight: '1.6' }}>{selectedHostInspectModal.bio}</p>
-                                </div>
-                            )}
-
-                            {/* SOCIAL / PORTFOLIO LINKS */}
-                            {(selectedHostInspectModal.githubUrl || selectedHostInspectModal.linkedinUrl || selectedHostInspectModal.portfolioUrl) && (
-                                <div className="inspect-detail-card mb-3">
-                                    <h4 className="inspect-card-title flex-cell-center gap-1"><Globe size={14} /> Links & Portfolios</h4>
-                                    <div className="flex-cell-center gap-3 flex-wrap" style={{ marginTop: '8px' }}>
-                                        {selectedHostInspectModal.githubUrl && (
-                                            <a href={selectedHostInspectModal.githubUrl} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-1 text-dark">
-                                                <Github size={12} /> GitHub Profile
-                                            </a>
-                                        )}
-                                        {selectedHostInspectModal.linkedinUrl && (
-                                            <a href={selectedHostInspectModal.linkedinUrl} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-1 text-dark">
-                                                <Linkedin size={12} /> LinkedIn Profile
-                                            </a>
-                                        )}
-                                        {selectedHostInspectModal.portfolioUrl && (
-                                            <a href={selectedHostInspectModal.portfolioUrl} target="_blank" rel="noopener noreferrer" className="hq-code-tag flex-cell-center gap-1 text-dark">
-                                                <Globe size={12} /> Portfolio Website
-                                            </a>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
                         </div>
 
-                        <div className="hq-form-footer-action justify-between" style={{ padding: '16px 24px', backgroundColor: '#fafafa', borderTop: '1px solid #e4e4e7' }}>
+                        <div className="hq-form-footer-action justify-between" style={{ padding: '16px 24px', backgroundColor: '#fafafa', borderTop: '1px solid #e4e4e7', borderRadius: '0 0 14px 14px' }}>
                             <button type="button" className="hq-discard-btn font-bold" onClick={() => setSelectedHostInspectModal(null)}>Close</button>
                             
                             <div className="flex-cell-center gap-2">
                                 <button
                                     type="button"
-                                    className="hq-discard-btn flex-cell-center gap-1 font-bold reject-btn"
+                                    className="hq-discard-btn flex-cell-center gap-2 font-bold reject-btn"
                                     onClick={() => {
                                         handleVerifyHost(selectedHostInspectModal.id, false);
                                         setSelectedHostInspectModal(null);
                                     }}
                                 >
-                                    <ShieldBan size={14}/> Reject Application
+                                    <ShieldBan size={15}/> Reject Application
                                 </button>
                                 <button
                                     type="button"
-                                    className="hq-submit-btn flex-cell-center gap-1 font-bold accept-btn"
+                                    className="hq-submit-btn flex-cell-center gap-2 font-bold accept-btn"
                                     onClick={() => {
                                         handleVerifyHost(selectedHostInspectModal.id, true);
                                         setSelectedHostInspectModal(null);
                                     }}
                                 >
-                                    <ShieldCheck size={14}/> Grant Host Privileges
+                                    <ShieldCheck size={15}/> Grant Host Privileges
                                 </button>
                             </div>
                         </div>

@@ -16,98 +16,15 @@ import {
     IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge, ShieldCheck, ShieldBan, Book, ChevronDown, MapPin, XCircle, Briefcase
 } from "lucide-react";
 
-function useCountUp(target, duration = 700) {
-    const [value, setValue] = useState(0);
-    const frameRef = useRef(null);
-
-    useEffect(() => {
-        const numericTarget = typeof target === "number" && !Number.isNaN(target) ? target : 0;
-        const startValue = value;
-        const startTime = performance.now();
-
-        function step(now) {
-            const progress = Math.min((now - startTime) / duration, 1);
-            const eased = 1 - Math.pow(1 - progress, 3);
-            setValue(Math.round(startValue + (numericTarget - startValue) * eased));
-            if (progress < 1) frameRef.current = requestAnimationFrame(step);
-        }
-
-        frameRef.current = requestAnimationFrame(step);
-        return () => frameRef.current && cancelAnimationFrame(frameRef.current);
-    }, [target, duration]);
-
-    return value;
-}
-
-const CODE_TABS = [
-    { key: "starterCodeJava", label: "Java", icon: Coffee },
-    { key: "starterCodeCpp", label: "C++", icon: FileCode2 },
-    { key: "starterCodePython", label: "Python", icon: Code2 },
-    { key: "starterCodeJavaScript", label: "JavaScript", icon: Braces }
-];
-
-const DEFAULT_CUSTOM_PROBLEM = {
-    title: "", description: "", difficulty: "EASY", topic: "Algorithms", totalPoints: 10,
-    constraints: "",
-    starterCodeJava: `public class Solution {\n    public static void main(String[] args) {\n        \n    }\n}`,
-    starterCodeCpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    return 0;\n}`,
-    starterCodePython: `def main():\n    pass\n\nif __name__ == "__main__":\n    main()`,
-    starterCodeJavaScript: `function main() {\n    \n}\n\nmain();`,
-    allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
-    testCases: [{ input: "", expectedOutput: "", hidden: false }]
-};
-
-function downloadCSV(filename, headers, rows) {
-    const escapeCell = (val) => `"${(val ?? "").toString().replace(/"/g, '""')}"`;
-    const csvBody = rows.map((row) => headers.map((h) => escapeCell(row[h.key])).join(",")).join("\n");
-    const csv = [headers.map((h) => escapeCell(h.label)).join(","), csvBody].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
+import { useCountUp } from "../../hooks/useCountUp";
+import { CODE_TABS, DEFAULT_CUSTOM_PROBLEM } from "../../utils/constants";
+import { downloadCSV } from "../../utils/csvExporter";
+import { extractArray, parseOrganizationDetails, getProfileImageSrc } from "../../utils/formatters";
 
 const PieChartIcon = ({ size, className }) => (
     <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
 );
 
-const extractArray = (data) => {
-    if (Array.isArray(data)) return data;
-    if (data && Array.isArray(data.content)) return data.content;
-    if (data && Array.isArray(data.data)) return data.data;
-    return [];
-};
-
-const parseOrganizationDetails = (detailsStr) => {
-    if (!detailsStr) return {};
-    const result = {};
-    const unparsed = [];
-    const lines = detailsStr.split("\n");
-    lines.forEach(line => {
-        const colonIdx = line.indexOf(":");
-        if (colonIdx !== -1) {
-            const key = line.substring(0, colonIdx).trim().toLowerCase();
-            const val = line.substring(colonIdx + 1).trim();
-            if (!val) return;
-            if (key.includes("company") || key.includes("org")) result.company = val;
-            else if (key.includes("role") || key.includes("designation")) result.role = val;
-            else if (key.includes("volume") || key.includes("candidate")) result.volume = val;
-            else if (key.includes("website")) result.website = val;
-            else if (key.includes("linkedin")) result.linkedIn = val;
-            else if (key.includes("use case") || key.includes("case")) result.useCase = val;
-            else unparsed.push(line.trim());
-        } else if (line.trim()) {
-            unparsed.push(line.trim());
-        }
-    });
-    if (unparsed.length > 0) result.unparsed = unparsed;
-    return result;
-};
 
 function AdminDashboard() {
     const { logout, user } = useAuth();
@@ -3534,189 +3451,194 @@ function AdminDashboard() {
                         )}
 
                         {/* SUB-TAB: CANDIDATE PERFORMANCE & ATTEMPTS TABLE */}
-                        {certSubTab === "ATTEMPTS" && (
-                            <div className="animate-view-entry">
-                                <div className="analytics-summary-grid mb-4">
-                                    <div className="metric-card-box total-solved-box">
-                                        <div className="card-inner">
-                                            <div className="card-info">
-                                                <span className="card-lbl">Total Attempts</span>
-                                                <h3 className="card-val">{courseAttempts.length}</h3>
-                                            </div>
-                                            <div className="card-icon-wrap"><Users size={18} /></div>
-                                        </div>
-                                        <span className="card-subtext">All Candidate Submissions</span>
-                                    </div>
+{certSubTab === "ATTEMPTS" && (
+    <div className="animate-view-entry">
+        {/* KPI Cards */}
+        <div className="analytics-summary-grid mb-4">
+            <div className="metric-card-box total-solved-box">
+                <div className="card-inner">
+                    <div className="card-info">
+                        <span className="card-lbl">Total Attempts</span>
+                        <h3 className="card-val">{courseAttempts.length}</h3>
+                    </div>
+                    <div className="card-icon-wrap"><Users size={18} /></div>
+                </div>
+                <span className="card-subtext">All Candidate Submissions</span>
+            </div>
 
-                                    <div className="metric-card-box accuracy-box">
-                                        <div className="card-inner">
-                                            <div className="card-info">
-                                                <span className="card-lbl">Passed Attempts</span>
-                                                <h3 className="card-val" style={{ color: '#16a34a' }}>
-                                                    {courseAttempts.filter(a => a.passed).length}
-                                                </h3>
-                                            </div>
-                                            <div className="card-icon-wrap"><CheckCircle2 size={18} /></div>
-                                        </div>
-                                        <span className="card-subtext">Score $\ge$ 70% Achieved</span>
-                                    </div>
+            <div className="metric-card-box accuracy-box">
+                <div className="card-inner">
+                    <div className="card-info">
+                        <span className="card-lbl">Passed Attempts</span>
+                        <h3 className="card-val" style={{ color: '#16a34a' }}>
+                            {courseAttempts.filter(a => a.passed).length}
+                        </h3>
+                    </div>
+                    <div className="card-icon-wrap"><CheckCircle2 size={18} /></div>
+                </div>
+                <span className="card-subtext">Score Threshold Achieved</span>
+            </div>
 
-                                    <div className="metric-card-box rank-box">
-                                        <div className="card-inner">
-                                            <div className="card-info">
-                                                <span className="card-lbl">Failed Attempts</span>
-                                                <h3 className="card-val" style={{ color: '#ef4444' }}>
-                                                    {courseAttempts.filter(a => !a.passed).length}
-                                                </h3>
-                                            </div>
-                                            <div className="card-icon-wrap"><XCircle size={18} /></div>
-                                        </div>
-                                        <span className="card-subtext">Below 70% Threshold</span>
-                                    </div>
-                                </div>
+            <div className="metric-card-box rank-box">
+                <div className="card-inner">
+                    <div className="card-info">
+                        <span className="card-lbl">Failed Attempts</span>
+                        <h3 className="card-val" style={{ color: '#ef4444' }}>
+                            {courseAttempts.filter(a => !a.passed).length}
+                        </h3>
+                    </div>
+                    <div className="card-icon-wrap"><XCircle size={18} /></div>
+                </div>
+                <span className="card-subtext">Below Passing Threshold</span>
+            </div>
+        </div>
 
-                                <div className="hq-action-bar">
-                                    <div className="hq-search-wrapper">
-                                        <Search size={15} className="search-tint" />
-                                        <input
-                                            type="text"
-                                            placeholder="Search by candidate handle, email, or course..."
-                                            value={attemptSearch}
-                                            onChange={(e) => setAttemptSearch(e.target.value)}
-                                        />
-                                        {attemptSearch && (
-                                            <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setAttemptSearch("")} type="button">
-                                                <X size={13} />
-                                            </button>
-                                        )}
-                                    </div>
+        {/* Action Controls */}
+        <div className="hq-action-bar">
+            <div className="hq-search-wrapper">
+                <Search size={15} className="search-tint" />
+                <input
+                    type="text"
+                    placeholder="Search candidate, email, or course..."
+                    value={attemptSearch}
+                    onChange={(e) => setAttemptSearch(e.target.value)}
+                />
+                {attemptSearch && (
+                    <button aria-label="Clear Search" className="hq-search-clear-btn" onClick={() => setAttemptSearch("")} type="button">
+                        <X size={13} />
+                    </button>
+                )}
+            </div>
 
-                                    <div className="hq-input-group mb-0" style={{ width: '200px' }}>
-                                        <select
-                                            className="hq-select-input font-bold"
-                                            value={attemptCourseFilter}
-                                            onChange={(e) => setAttemptCourseFilter(e.target.value)}
-                                        >
-                                            <option value="ALL">All Courses</option>
-                                            {courses.map(c => (
-                                                <option key={c.id} value={c.title}>{c.title}</option>
-                                            ))}
-                                        </select>
-                                    </div>
+            <div className="hq-input-group mb-0" style={{ width: '200px' }}>
+                <select
+                    className="hq-select-input font-bold"
+                    value={attemptCourseFilter}
+                    onChange={(e) => setAttemptCourseFilter(e.target.value)}
+                >
+                    <option value="ALL">All Courses</option>
+                    {courses.map(c => (
+                        <option key={c.id} value={c.title}>{c.title}</option>
+                    ))}
+                </select>
+            </div>
 
-                                    <div className="hq-pill-scroll custom-scroll-h mb-0">
-                                        {[
-                                            { key: "ALL", label: "All Statuses" },
-                                            { key: "PASSED", label: "Passed Only" },
-                                            { key: "FAILED", label: "Failed Only" }
-                                        ].map(item => (
-                                            <button
-                                                type="button"
-                                                key={item.key}
-                                                className={`hq-topic-pill font-bold ${attemptStatusFilter === item.key ? "active" : ""}`}
-                                                onClick={() => setAttemptStatusFilter(item.key)}
-                                            >
-                                                <span>{item.label}</span>
-                                            </button>
-                                        ))}
-                                    </div>
+            <div className="hq-pill-scroll custom-scroll-h mb-0">
+                {[
+                    { key: "ALL", label: "All Statuses" },
+                    { key: "PASSED", label: "Passed Only" },
+                    { key: "FAILED", label: "Failed Only" }
+                ].map(item => (
+                    <button
+                        type="button"
+                        key={item.key}
+                        className={`hq-topic-pill font-bold ${attemptStatusFilter === item.key ? "active" : ""}`}
+                        onClick={() => setAttemptStatusFilter(item.key)}
+                    >
+                        <span>{item.label}</span>
+                    </button>
+                ))}
+            </div>
 
-                                    <button className="hq-export-btn" type="button" onClick={exportAttemptsCSV} title="Export candidate attempts to CSV">
-                                        <Download size={13} className="inline-spacer" /> Export CSV
-                                    </button>
+            <button className="hq-export-btn" type="button" onClick={exportAttemptsCSV} title="Export candidate attempts to CSV">
+                <Download size={13} className="inline-spacer" /> Export CSV
+            </button>
 
-                                    <span className="hq-result-count">
-                                        Showing {sortedAttempts.length} of {courseAttempts.length} attempts
-                                    </span>
-                                </div>
+            <span className="hq-result-count">
+                Showing {sortedAttempts.length} of {courseAttempts.length} attempts
+            </span>
+        </div>
 
-                                <div className="hq-table-card">
-                                    <div className="hq-table-header layout-grid-admin-course-attempts">
-                                        <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("username")}>
-                                            Candidate Handle <SortIcon active={attemptSortKey === "username"} dir={attemptSortDir} />
-                                        </button>
-                                        <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("courseTitle")}>
-                                            Course Title <SortIcon active={attemptSortKey === "courseTitle"} dir={attemptSortDir} />
-                                        </button>
-                                        <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("scorePercent")}>
-                                            Score Achieved <SortIcon active={attemptSortKey === "scorePercent"} dir={attemptSortDir} />
-                                        </button>
-                                        <div className="cell-aligned">Assessment Status</div>
-                                        <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("attemptedAt")}>
-                                            Attempt Date <SortIcon active={attemptSortKey === "attemptedAt"} dir={attemptSortDir} />
-                                        </button>
-                                    </div>
+        {/* Table Card */}
+        <div className="hq-table-card">
+            <div className="hq-table-header layout-grid-admin-course-attempts">
+                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("username")}>
+                    Candidate Handle <SortIcon active={attemptSortKey === "username"} dir={attemptSortDir} />
+                </button>
+                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("courseTitle")}>
+                    Course Title <SortIcon active={attemptSortKey === "courseTitle"} dir={attemptSortDir} />
+                </button>
+                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("scorePercent")}>
+                    Score Achieved <SortIcon active={attemptSortKey === "scorePercent"} dir={attemptSortDir} />
+                </button>
+                <div className="cell-aligned">Assessment Status</div>
+                <button type="button" className="cell-aligned hq-sortable-header" onClick={() => handleAttemptSort("attemptedAt")}>
+                    Attempt Date <SortIcon active={attemptSortKey === "attemptedAt"} dir={attemptSortDir} />
+                </button>
+            </div>
 
-                                    <div className="table-body-scroll custom-scroll">
-                                        {loading ? (
-                                            <SkeletonRows columns={5} template="layout-grid-admin-course-attempts" />
-                                        ) : sortedAttempts.length === 0 ? (
-                                            <div className="hq-empty-state">
-                                                <Users size={26} />
-                                                <p>No candidate attempt history matching your filters.</p>
-                                            </div>
-                                        ) : (
-                                            sortedAttempts.map((attempt, idx) => (
-                                                <div key={attempt.id || idx} className="hq-table-row layout-grid-admin-course-attempts row-animate-in" style={{ "--row-index": idx }}>
-                                                    <div className="cell-aligned user-meta-cell">
-                                                        <div className="flex-cell-center gap-2">
-                                                            <span className="avatar-placeholder micro-avatar">
-                                                                {attempt.username?.charAt(0).toUpperCase() || "U"}
-                                                            </span>
-                                                            <div>
-                                                                <strong className="text-dark font-semibold">{attempt.username}</strong>
-                                                                <span className="text-dim text-xs block">{attempt.userEmail}</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="font-bold text-dark cell-aligned flex-cell-center gap-2">
-                                                        <span className="diff-pill med-pill micro-badge" style={{ fontSize: '10px' }}>
-                                                            {attempt.courseSkill || 'COURSE'}
-                                                        </span>
-                                                        <span>{attempt.courseTitle}</span>
-                                                    </div>
-
-                                                    <div className="cell-aligned font-bold hq-mono-metric">
-                                                        <span style={{ color: attempt.passed ? '#16a34a' : '#ef4444', fontSize: '14px' }}>
-                                                            {attempt.scorePercent}%
-                                                        </span>
-                                                        <span className="text-dim text-xs ml-1">
-                                                            ({attempt.correctCount}/{attempt.totalQuestions})
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="cell-aligned">
-                                                        <span className={`hq-badge ${attempt.passed ? 'state-solved' : 'state-attempted'}`}>
-                                                            {attempt.passed ? (
-                                                                <><CheckCircle2 size={11} className="inline-spacer" /> PASSED</>
-                                                            ) : (
-                                                                <><XCircle size={11} className="inline-spacer" /> FAILED</>
-                                                            )}
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="cell-aligned hq-mono-metric text-dim cert-date-cell">
-                                                        <Calendar size={13} className="cert-date-icon" />
-                                                        <div className="cert-date-stacked">
-                                                            <span className="cert-date-part">
-                                                                {new Date(attempt.attemptedAt).toLocaleDateString()}
-                                                            </span>
-                                                            <span className="cert-time-part">
-                                                                {new Date(attempt.attemptedAt).toLocaleTimeString([], {
-                                                                    hour: '2-digit', minute: '2-digit', second: '2-digit'
-                                                                })}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))
-                                        )}
-                                    </div>
+            <div className="table-body-scroll custom-scroll">
+                {loading ? (
+                    <SkeletonRows columns={5} template="layout-grid-admin-course-attempts" />
+                ) : sortedAttempts.length === 0 ? (
+                    <div className="hq-empty-state">
+                        <Users size={26} />
+                        <p>No candidate attempt history matching your filters.</p>
+                    </div>
+                ) : (
+                    sortedAttempts.map((attempt, idx) => (
+                        <div key={attempt.id || idx} className="hq-table-row layout-grid-admin-course-attempts row-animate-in" style={{ "--row-index": idx }}>
+                            {/* Column 1: Candidate */}
+                            <div className="cell-aligned text-ellipsis flex-cell-center gap-2">
+                                <span className="avatar-placeholder micro-avatar">
+                                    {(attempt.username || "U")[0].toUpperCase()}
+                                </span>
+                                <div style={{ overflow: 'hidden' }}>
+                                    <strong className="text-dark font-bold text-ellipsis block">{attempt.username}</strong>
+                                    <span className="text-dim text-xs text-ellipsis block">{attempt.userEmail}</span>
                                 </div>
                             </div>
-                        )}
 
+                            {/* Column 2: Course Title */}
+                            <div className="cell-aligned text-ellipsis flex-cell-center gap-2">
+                                <span className="diff-pill med-pill micro-badge" style={{ fontSize: '10px' }}>
+                                    {attempt.courseSkill || 'COURSE'}
+                                </span>
+                                <span className="font-bold text-dark text-ellipsis">{attempt.courseTitle}</span>
+                            </div>
+
+                            {/* Column 3: Score */}
+                            <div className="cell-aligned font-bold hq-mono-metric">
+                                <span style={{ color: attempt.passed ? '#16a34a' : '#ef4444', fontSize: '13.5px' }}>
+                                    {attempt.scorePercent}%
+                                </span>
+                                <span className="text-dim text-xs ml-1">
+                                    ({attempt.correctCount}/{attempt.totalQuestions})
+                                </span>
+                            </div>
+
+                            {/* Column 4: Status */}
+                            <div className="cell-aligned">
+                                <span className={`hq-badge ${attempt.passed ? 'state-solved' : 'state-attempted'}`}>
+                                    {attempt.passed ? (
+                                        <><CheckCircle2 size={11} className="inline-spacer" /> PASSED</>
+                                    ) : (
+                                        <><XCircle size={11} className="inline-spacer" /> FAILED</>
+                                    )}
+                                </span>
+                            </div>
+
+                            {/* Column 5: Date */}
+                            <div className="cell-aligned hq-mono-metric text-dim cert-date-cell">
+                                <Calendar size={13} className="cert-date-icon" />
+                                <div className="cert-date-stacked">
+                                    <span className="cert-date-part">
+                                        {new Date(attempt.attemptedAt).toLocaleDateString()}
+                                    </span>
+                                    <span className="cert-time-part">
+                                        {new Date(attempt.attemptedAt).toLocaleTimeString([], {
+                                            hour: '2-digit', minute: '2-digit'
+                                        })}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    ))
+                )}
+            </div>
+        </div>
+    </div>
+)}
                         {/* SUB-TAB: PLATFORM ISSUED CREDENTIALS */}
                         {certSubTab === "ALL" && (
                             <div className="animate-view-entry">

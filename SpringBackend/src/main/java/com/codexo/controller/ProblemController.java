@@ -5,7 +5,8 @@ import com.codexo.entity.TestCase;
 import com.codexo.enums.SubmissionStatus;
 import com.codexo.repository.ProblemRepository;
 import com.codexo.repository.SubmissionRepository;
-import com.codexo.service.UserService;
+import com.codexo.repository.UserRepository;
+import com.codexo.entity.User;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,14 +20,14 @@ public class ProblemController {
 
     private final ProblemRepository problemRepository;
     private final SubmissionRepository submissionRepository;
-    private final UserService userService; 
+    private final UserRepository userRepository;
 
     public ProblemController(ProblemRepository problemRepository, 
                                SubmissionRepository submissionRepository,
-                               UserService userService) {
+                               UserRepository userRepository) {
         this.problemRepository = problemRepository;
         this.submissionRepository = submissionRepository;
-        this.userService = userService;
+        this.userRepository = userRepository;
     }
 
     @GetMapping("/{id}")
@@ -148,10 +149,8 @@ public class ProblemController {
         if (authentication != null && authentication.isAuthenticated()) {
             try {
                 String currentUsername = authentication.getName();
-                var currentUser = userService.getAllUsers().stream()
-                        .filter(u -> u.getUsername().equals(currentUsername) || u.getEmail().equals(currentUsername))
-                        .findFirst()
-                        .orElse(null);
+                User currentUser = userRepository.findByEmail(currentUsername)
+                        .orElseGet(() -> userRepository.findByUsername(currentUsername).orElse(null));
                 if (currentUser != null) {
                     targetUserId = currentUser.getId();
                 }

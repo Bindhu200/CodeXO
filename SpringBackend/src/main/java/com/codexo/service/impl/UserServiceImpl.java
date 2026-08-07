@@ -26,21 +26,26 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.codexo.repository.SubmissionResultRepository;
+
 @Service
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final SubmissionRepository submissionRepository;
     private final CertificateRepository certificateRepository;
+    private final SubmissionResultRepository submissionResultRepository;
 
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
 
     public UserServiceImpl(UserRepository userRepository,
                            SubmissionRepository submissionRepository,
-                           CertificateRepository certificateRepository) {
+                           CertificateRepository certificateRepository,
+                           SubmissionResultRepository submissionResultRepository) {
         this.userRepository = userRepository;
         this.submissionRepository = submissionRepository;
         this.certificateRepository = certificateRepository;
+        this.submissionResultRepository = submissionResultRepository;
     }
 
     @Override
@@ -142,6 +147,7 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
 
+        submissionResultRepository.deleteBySubmissionUserId(id);
         submissionRepository.deleteByUserId(id);
         certificateRepository.deleteByUserId(id);
 

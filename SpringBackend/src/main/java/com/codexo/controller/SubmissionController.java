@@ -20,6 +20,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.codexo.repository.UserRepository;
+import com.codexo.entity.User;
+
 @RestController
 @RequestMapping("/api/submissions")
 public class SubmissionController {
@@ -28,15 +31,18 @@ public class SubmissionController {
     private final ProblemRepository problemRepository;
     private final CodeExecutionService codeExecutionService;
     private final UserService userService; 
+    private final UserRepository userRepository;
 
     public SubmissionController(SubmissionService submissionService, 
                                 ProblemRepository problemRepository, 
                                 CodeExecutionService codeExecutionService,
-                                UserService userService) {
+                                UserService userService,
+                                UserRepository userRepository) {
         this.submissionService = submissionService;
         this.problemRepository = problemRepository;
         this.codeExecutionService = codeExecutionService;
         this.userService = userService;
+        this.userRepository = userRepository;
     }
 
     @GetMapping
@@ -193,10 +199,9 @@ public class SubmissionController {
         }
 
         String currentUsername = authentication.getName();
-        var currentUser = userService.getAllUsers().stream()
-                .filter(u -> u.getUsername().equals(currentUsername) || u.getEmail().equals(currentUsername))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("Authenticated user profile not found."));
+        User currentUser = userRepository.findByEmail(currentUsername)
+                .orElseGet(() -> userRepository.findByUsername(currentUsername)
+                        .orElseThrow(() -> new RuntimeException("Authenticated user profile not found.")));
 
         SubmissionDto submissionDto = new SubmissionDto();
         submissionDto.setProblemId(Long.parseLong(requestBody.get("problemId").toString()));

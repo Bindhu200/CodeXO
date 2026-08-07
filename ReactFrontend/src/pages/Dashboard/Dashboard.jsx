@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import "../AdminDashboard/AdminDashboard.css";
+import "./Dashboard.css";
 import {
     BookOpen, CheckCircle, Clock, History, Search, Trophy, User, Award, 
     Layers, LogOut, Gauge, Cpu, Activity, BarChart3, ShieldAlert, 
@@ -18,180 +20,11 @@ import {
 import API from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import ChatBot from "../../components/ChatBot/ChatBot"; 
-import "./Dashboard.css";
+import { useCountUp } from "../../hooks/useCountUp";
+import { BOILERPLATES, CODE_TABS, DEFAULT_CUSTOM_PROBLEM, MILESTONES_DEF, SUPPORTED_TRANSLATION_LANGUAGES } from "../../utils/constants";
+import { downloadGlobalLeaderboardCSV, downloadContestStandingsCSV } from "../../utils/csvExporter";
+import { formatOutputText, getProfileImageSrc } from "../../utils/formatters";
 
-function useCountUp(target, duration = 700) {
-    const [value, setValue] = useState(0);
-    const frameRef = useRef(null);
-
-    useEffect(() => {
-        const numericTarget = typeof target === "number" && !Number.isNaN(target) ? target : 0;
-        const startValue = value;
-        const startTime = performance.now();
-
-        function step(now) {
-            const progress = Math.min((now - startTime) / duration, 1);
-            const eased = 1 - Math.pow(1 - progress, 3);
-            setValue(Math.round(startValue + (numericTarget - startValue) * eased));
-            if (progress < 1) frameRef.current = requestAnimationFrame(step);
-        }
-
-        frameRef.current = requestAnimationFrame(step);
-        return () => frameRef.current && cancelAnimationFrame(frameRef.current);
-    }, [target, duration]);
-
-    return value;
-}
-
-const BOILERPLATES = {
-    JAVA: `public class Solution {\n    public static void main(String[] args) {\n        System.out.println("Hello, CodeXO Playground!");\n    }\n}`,
-    PYTHON: `def main():\n    print("Hello, CodeXO Playground!")\n\nif __name__ == "__main__":\n    main()`,
-    CPP: `#include <iostream>\nusing namespace std;\n\nint main() {\n    cout << "Hello, CodeXO Playground!" << endl;\n    return 0;\n}`,
-    JAVASCRIPT: `function main() {\n    console.log("Hello, CodeXO Playground!");\n}\n\nmain();`
-};
-
-const CODE_TABS = [
-    { key: "starterCodeJava", label: "Java", icon: Coffee },
-    { key: "starterCodeCpp", label: "C++", icon: FileCode2 },
-    { key: "starterCodePython", label: "Python", icon: Code2 },
-    { key: "starterCodeJavaScript", label: "JavaScript", icon: Braces }
-];
-
-const DEFAULT_CUSTOM_PROBLEM = {
-    title: "", description: "", difficulty: "EASY", topic: "Algorithms", totalPoints: 10,
-    constraints: "",
-    starterCodeJava: `public class Solution {\n    public static void main(String[] args) {\n        // Your code here\n    }\n}`,
-    starterCodeCpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    return 0;\n}`,
-    starterCodePython: `def main():\n    pass\n\nif __name__ == "__main__":\n    main()`,
-    starterCodeJavaScript: `function main() {\n    // Your code here\n}\n\nmain();`,
-    allowedLanguages: ["JAVA", "PYTHON", "CPP", "JAVASCRIPT"],
-    testCases: [{ input: "", expectedOutput: "", hidden: false }]
-};
-
-const SUPPORTED_TRANSLATION_LANGUAGES = [
-    { code: "af", name: "Afrikaans", native: "Afrikaans", flag: "🇿🇦" },
-    { code: "sq", name: "Albanian", native: "Shqip", flag: "🇦🇱" },
-    { code: "am", name: "Amharic", native: "አማርኛ", flag: "🇪🇹" },
-    { code: "ar", name: "Arabic", native: "العربية", flag: "🇸🇦" },
-    { code: "hy", name: "Armenian", native: "Հայերեն", flag: "🇦🇲" },
-    { code: "as", name: "Assamese", native: "অসমীয়া", flag: "🇮🇳" },
-    { code: "ay", name: "Aymara", native: "Aymar aru", flag: "🇧🇴" },
-    { code: "az", name: "Azerbaijani", native: "Azərbaycan dili", flag: "🇦🇿" },
-    { code: "bm", name: "Bambara", native: "Bamanankan", flag: "🇲🇱" },
-    { code: "eu", name: "Basque", native: "Euskara", flag: "🇪🇸" },
-    { code: "be", name: "Belarusian", native: "Беларуская", flag: "🇧🇾" },
-    { code: "bn", name: "Bengali", native: "বাংলা", flag: "🇮🇳" },
-    { code: "bho", name: "Bhojpuri", native: "भोजपुरी", flag: "🇮🇳" },
-    { code: "bs", name: "Bosnian", native: "Bosanski", flag: "🇧🇦" },
-    { code: "bg", name: "Bulgarian", native: "Български", flag: "🇧🇬" },
-    { code: "my", name: "Burmese", native: "မြန်မာစာ", flag: "🇲🇲" },
-    { code: "ca", name: "Catalan", native: "Català", flag: "🇪🇸" },
-    { code: "ceb", name: "Cebuano", native: "Sinugboanong Binisaya", flag: "🇵🇭" },
-    { code: "ny", name: "Chichewa", native: "ChiCheŵa", flag: "🇲🇼" },
-    { code: "zh-CN", name: "Chinese (Simplified)", native: "中文 (简体)", flag: "🇨🇳" },
-    { code: "zh-TW", name: "Chinese (Traditional)", native: "中文 (繁體)", flag: "🇹🇼" },
-    { code: "co", name: "Corsican", native: "Corsu", flag: "🇫🇷" },
-    { code: "hr", name: "Croatian", native: "Hrvatski", flag: "🇭🇷" },
-    { code: "cs", name: "Czech", native: "Čeština", flag: "🇨🇿" },
-    { code: "da", name: "Danish", native: "Dansk", flag: "🇩🇰" },
-    { code: "doi", name: "Dogri", native: "डोगरी", flag: "🇮🇳" },
-    { code: "nl", name: "Dutch", native: "Nederlands", flag: "🇳🇱" },
-    { code: "en", name: "English", native: "English", flag: "🇺🇸" },
-    { code: "eo", name: "Esperanto", native: "Esperanto", flag: "🌍" },
-    { code: "et", name: "Estonian", native: "Eesti", flag: "🇪🇪" },
-    { code: "ee", name: "Ewe", native: "Eʋegbe", flag: "🇬🇭" },
-    { code: "fi", name: "Finnish", native: "Suomi", flag: "🇫🇮" },
-    { code: "fr", name: "French", native: "Français", flag: "🇫🇷" },
-    { code: "fy", name: "Frisian", native: "Frysk", flag: "🇳🇱" },
-    { code: "gl", name: "Galician", native: "Galego", flag: "🇪🇸" },
-    { code: "ka", name: "Georgian", native: "ქართული", flag: "🇬🇪" },
-    { code: "de", name: "German", native: "Deutsch", flag: "🇩🇪" },
-    { code: "el", name: "Greek", native: "Ελληνικά", flag: "🇬🇷" },
-    { code: "gn", name: "Guarani", native: "Avañe'ẽ", flag: "🇵🇾" },
-    { code: "gu", name: "Gujarati", native: "ગુજરાતી", flag: "🇮🇳" },
-    { code: "ht", name: "Haitian Creole", native: "Kreyòl ayisyen", flag: "🇭🇹" },
-    { code: "ha", name: "Hausa", native: "Hausa", flag: "🇳🇬" },
-    { code: "haw", name: "Hawaiian", native: "Ōlelo Hawaiʻi", flag: "🇺🇸" },
-    { code: "he", name: "Hebrew", native: "עברית", flag: "🇮🇱" },
-    { code: "hi", name: "Hindi", native: "हिन्दी", flag: "🇮🇳" },
-    { code: "hmn", name: "Hmong", native: "Hmoob", flag: "🇱🇦" },
-    { code: "hu", name: "Hungarian", native: "Magyar", flag: "🇭🇺" },
-    { code: "is", name: "Icelandic", native: "Íslenska", flag: "🇮🇸" },
-    { code: "ig", name: "Igbo", native: "Asụsụ Igbo", flag: "🇳🇬" },
-    { code: "ilo", name: "Ilocano", native: "Pagsasao nga Ilokano", flag: "🇵🇭" },
-    { code: "id", name: "Indonesian", native: "Bahasa Indonesia", flag: "🇮🇩" },
-    { code: "ga", name: "Irish", native: "Gaeilge", flag: "🇮🇪" },
-    { code: "it", name: "Italian", native: "Italiano", flag: "🇮🇹" },
-    { code: "ja", name: "Japanese", native: "日本語", flag: "🇯🇵" },
-    { code: "kn", name: "Kannada", native: "ಕನ್ನಡ", flag: "🇮🇳" },
-    { code: "kk", name: "Kazakh", native: "Қазақ тілі", flag: "🇰🇿" },
-    { code: "km", name: "Khmer", native: "ភាសាខ្មែរ", flag: "🇰🇭" },
-    { code: "rw", name: "Kinyarwanda", native: "Ikinyarwanda", flag: "🇷🇼" },
-    { code: "gom", name: "Konkani", native: "कोंकणी", flag: "🇮🇳" },
-    { code: "ko", name: "Korean", native: "한국어", flag: "🇰🇷" },
-    { code: "kri", name: "Krio", native: "Krio", flag: "🇸🇱" },
-    { code: "ku", name: "Kurdish", native: "Kurdî", flag: "🇮🇶" },
-    { code: "ky", name: "Kyrgyz", native: "Кыргызча", flag: "🇰🇬" },
-    { code: "lo", name: "Lao", native: "ພາສາລາວ", flag: "🇱🇦" },
-    { code: "la", name: "Latin", native: "Latina", flag: "🏛️" },
-    { code: "lv", name: "Latvian", native: "Latviešu", flag: "🇱🇻" },
-    { code: "ln", name: "Lingala", native: "Lingála", flag: "🇨🇩" },
-    { code: "lt", name: "Lithuanian", native: "Lietuvių", flag: "🇱🇹" },
-    { code: "lg", name: "Luganda", native: "Luganda", flag: "🇺🇬" },
-    { code: "lb", name: "Luxembourgish", native: "Lëtzebuergesch", flag: "🇱🇺" },
-    { code: "mk", name: "Macedonian", native: "Македонски", flag: "🇲🇰" },
-    { code: "mai", name: "Maithili", native: "मैथिली", flag: "🇮🇳" },
-    { code: "mg", name: "Malagasy", native: "Malagasy", flag: "🇲🇬" },
-    { code: "ms", name: "Malay", native: "Bahasa Melayu", flag: "🇲🇾" },
-    { code: "ml", name: "Malayalam", native: "മലയാളം", flag: "🇮🇳" },
-    { code: "mt", name: "Maltese", native: "Malti", flag: "🇲🇹" },
-    { code: "mr", name: "Marathi", native: "मराठी", flag: "🇮🇳" },
-    { code: "mni-Mtei", name: "Meiteilon (Manipuri)", native: "মৈতৈলোন্", flag: "🇮🇳" },
-    { code: "lus", name: "Mizo", native: "Mizo tawng", flag: "🇮🇳" },
-    { code: "mn", name: "Mongolian", native: "Монгол хэл", flag: "🇲🇳" },
-    { code: "ne", name: "Nepali", native: "नेपाली", flag: "🇳🇵" },
-    { code: "or", name: "Odia (Oriya)", native: "ଓଡ଼ିଆ", flag: "🇮🇳" },
-    { code: "om", name: "Oromo", native: "Afaan Oromoo", flag: "🇪🇹" },
-    { code: "ps", name: "Pashto", native: "پښتو", flag: "🇦🇫" },
-    { code: "fa", name: "Persian", native: "فارسی", flag: "🇮🇷" },
-    { code: "pl", name: "Polish", native: "Polski", flag: "🇵🇱" },
-    { code: "pt", name: "Portuguese", native: "Português", flag: "🇵🇹" },
-    { code: "pa", name: "Punjabi", native: "ਪੰਜਾਬੀ", flag: "🇮🇳" },
-    { code: "qu", name: "Quechua", native: "Runa Simi", flag: "🇵🇪" },
-    { code: "ro", name: "Romanian", native: "Română", flag: "🇷🇴" },
-    { code: "ru", name: "Russian", native: "Русский", flag: "🇷🇺" },
-    { code: "sm", name: "Samoan", native: "Gagana Samoa", flag: "🇼🇸" },
-    { code: "sa", name: "Sanskrit", native: "संस्कृतम्", flag: "🇮🇳" },
-    { code: "gd", name: "Scots Gaelic", native: "Gàidhlig", flag: "🏴󠁧󠁢󠁳󠁣󠁴󠁿" },
-    { code: "nso", name: "Sepedi", native: "Sesotho sa Leboa", flag: "🇿🇦" },
-    { code: "sr", name: "Serbian", native: "Српски", flag: "🇷🇸" },
-    { code: "st", name: "Sesotho", native: "Sesotho", flag: "🇱🇸" },
-    { code: "sn", name: "Shona", native: "chiShona", flag: "🇿🇼" },
-    { code: "sd", name: "Sindhi", native: "سنڌي", flag: "🇵🇰" },
-    { code: "si", name: "Sinhala", native: "සිංහල", flag: "🇱🇰" },
-    { code: "sk", name: "Slovak", native: "Slovenčina", flag: "🇸🇰" },
-    { code: "sl", name: "Slovenian", native: "Slovenščina", flag: "🇸🇮" },
-    { code: "es", name: "Spanish", native: "Español", flag: "🇪🇸" },
-    { code: "sw", name: "Swahili", native: "Kiswahili", flag: "🇰🇪" },
-    { code: "sv", name: "Swedish", native: "Svenska", flag: "🇸🇪" },
-    { code: "tg", name: "Tajik", native: "Тоҷикӣ", flag: "🇹🇯" },
-    { code: "ta", name: "Tamil", native: "தமிழ்", flag: "🇮🇳" },
-    { code: "te", name: "Telugu", native: "తెలుగు", flag: "🇮🇳" },
-    { code: "th", name: "Thai", native: "ไทย", flag: "🇹🇭" },
-    { code: "ti", name: "Tigrinya", native: "ትግርኛ", flag: "🇪🇷" },
-    { code: "ts", name: "Tsonga", native: "Xitsonga", flag: "🇿🇦" },
-    { code: "tr", name: "Turkish", native: "Türkçe", flag: "🇹🇷" },
-    { code: "tk", name: "Turkmen", native: "Türkmen dili", flag: "🇹🇲" },
-    { code: "uk", name: "Ukrainian", native: "Українська", flag: "🇺🇦" },
-    { code: "ur", name: "Urdu", native: "اردو", flag: "🇵🇰" },
-    { code: "uz", name: "Uzbek", native: "Oʻzbekcha", flag: "🇺🇿" },
-    { code: "vi", name: "Vietnamese", native: "Tiếng Việt", flag: "🇻🇳" },
-    { code: "cy", name: "Welsh", native: "Cymraeg", flag: "🏴󠁧󠁢󠁷󠁬󠁳󠁿" },
-    { code: "xh", name: "Xhosa", native: "isiXhosa", flag: "🇿🇦" },
-    { code: "yi", name: "Yiddish", native: "ייִדיש", flag: "IL" },
-    { code: "yo", name: "Yoruba", native: "Èdè Yorùbá", flag: "NG" },
-    { code: "zu", name: "Zulu", native: "isiZulu", flag: "🇿🇦" }
-];
 
 function Dashboard() {
     const { logout, user, setUser } = useAuth();

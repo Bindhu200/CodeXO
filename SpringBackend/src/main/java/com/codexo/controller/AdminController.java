@@ -23,6 +23,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import com.codexo.repository.SubmissionResultRepository;
+
 @RestController
 @RequestMapping("/api/admin")
 @PreAuthorize("hasAuthority('ROLE_ADMIN')")
@@ -32,17 +34,20 @@ public class AdminController {
     private final UserRepository userRepository;
     private final SubmissionRepository submissionRepository;
     private final TestCaseRepository testCaseRepository;
+    private final SubmissionResultRepository submissionResultRepository;
     private final UserService userService;
 
     public AdminController(ProblemRepository problemRepository,
                            UserRepository userRepository,
                            SubmissionRepository submissionRepository,
                            TestCaseRepository testCaseRepository,
+                           SubmissionResultRepository submissionResultRepository,
                            UserService userService) {
         this.problemRepository = problemRepository;
         this.userRepository = userRepository;
         this.submissionRepository = submissionRepository;
         this.testCaseRepository = testCaseRepository;
+        this.submissionResultRepository = submissionResultRepository;
         this.userService = userService;
     }
 
@@ -173,6 +178,7 @@ public class AdminController {
             return ResponseEntity.notFound().build();
         }
 
+        submissionResultRepository.deleteBySubmissionProblemId(id);
         submissionRepository.deleteByProblemId(id);
         testCaseRepository.deleteByProblemId(id);
         problemRepository.deleteById(id);

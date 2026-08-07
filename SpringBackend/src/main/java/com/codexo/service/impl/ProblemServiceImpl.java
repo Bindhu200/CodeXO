@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -89,16 +90,27 @@ public class ProblemServiceImpl implements ProblemService {
         problem.setSampleOutput(problemDto.getSampleOutput());
         problem.setUpdatedAt(LocalDateTime.now());
 
-        problem.getTestCases().clear();
         if (problemDto.getSampleInput() != null || problemDto.getSampleOutput() != null) {
-            TestCase sampleCase = new TestCase();
-            sampleCase.setProblem(problem);
-            sampleCase.setInput(problemDto.getSampleInput() != null ? problemDto.getSampleInput() : "");
-            sampleCase.setExpectedOutput(problemDto.getSampleOutput() != null ? problemDto.getSampleOutput() : "");
-            sampleCase.setSample(true);
-            sampleCase.setHidden(false);
-            
-            problem.getTestCases().add(sampleCase);
+            String newSampleInput = problemDto.getSampleInput() != null ? problemDto.getSampleInput() : "";
+            String newSampleOutput = problemDto.getSampleOutput() != null ? problemDto.getSampleOutput() : "";
+
+            Optional<TestCase> existingSample = problem.getTestCases().stream()
+                    .filter(TestCase::isSample)
+                    .findFirst();
+
+            if (existingSample.isPresent()) {
+                TestCase tc = existingSample.get();
+                tc.setInput(newSampleInput);
+                tc.setExpectedOutput(newSampleOutput);
+            } else {
+                TestCase sampleCase = new TestCase();
+                sampleCase.setProblem(problem);
+                sampleCase.setInput(newSampleInput);
+                sampleCase.setExpectedOutput(newSampleOutput);
+                sampleCase.setSample(true);
+                sampleCase.setHidden(false);
+                problem.getTestCases().add(sampleCase);
+            }
         }
 
         Problem updatedProblem = problemRepository.save(problem);

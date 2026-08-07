@@ -193,6 +193,13 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
             cleaned = cleaned.replace("\u0000", "").replace("\uFEFF", "");
         }
 
+        if ("java".equals(language)) {
+            cleaned = cleaned.replaceAll("public\\s+class\\s+[A-Za-z0-9_]+", "public class Solution");
+            if (!cleaned.contains("class Solution")) {
+                cleaned = cleaned.replaceAll("class\\s+Main\\b", "class Solution");
+            }
+        }
+
         return cleaned;
     }
 

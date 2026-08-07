@@ -12,36 +12,44 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
+
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     private final AuthService authService;
 
+    @Value("${codexo.jwt.cookie-secure:false}")
+    private boolean cookieSecure;
+
     public AuthController(AuthService authService) {
         this.authService = authService;
     }
 
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> registerUser(@Valid @RequestBody RegisterRequest registerRequest, HttpServletResponse response) {
+    public ResponseEntity<AuthResponse> registerUser(@Valid @RequestBody RegisterRequest registerRequest, HttpServletRequest request, HttpServletResponse response) {
         AuthResponse authResponse = authService.register(registerRequest);
-        setJwtCookie(response, authResponse.getToken());
+        setJwtCookie(request, response, authResponse.getToken());
         authResponse.setToken(null); 
         return new ResponseEntity<>(authResponse, HttpStatus.CREATED);
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> loginUser(@Valid @RequestBody LoginRequest loginRequest, HttpServletResponse response) {
+    public ResponseEntity<AuthResponse> loginUser(@Valid @RequestBody LoginRequest loginRequest, HttpServletRequest request, HttpServletResponse response) {
         AuthResponse authResponse = authService.login(loginRequest);
-        setJwtCookie(response, authResponse.getToken());
+        setJwtCookie(request, response, authResponse.getToken());
         authResponse.setToken(null); 
         return ResponseEntity.ok(authResponse);
     }
 
     @PostMapping("/google")
-    public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request, HttpServletResponse response) {
-        AuthResponse authResponse = authService.googleLogin(request);
-        setJwtCookie(response, authResponse.getToken());
+    public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest requestBody, HttpServletRequest request, HttpServletResponse response) {
+        AuthResponse authResponse = authService.googleLogin(requestBody);
+        setJwtCookie(request, response, authResponse.getToken());
         authResponse.setToken(null); 
         return ResponseEntity.ok(authResponse);
     }
@@ -59,10 +67,11 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(HttpServletResponse response) {
+    public ResponseEntity<?> logout(HttpServletRequest request, HttpServletResponse response) {
+        boolean isSecure = request.isSecure() || cookieSecure;
         ResponseCookie cookie = ResponseCookie.from("jwt", "")
                 .httpOnly(true)
-                .secure(true) 
+                .secure(isSecure) 
                 .path("/")
                 .maxAge(0) 
                 .sameSite("Lax")
@@ -71,10 +80,11 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
     }
 
-    private void setJwtCookie(HttpServletResponse response, String token) {
+    private void setJwtCookie(HttpServletRequest request, HttpServletResponse response, String token) {
+        boolean isSecure = request.isSecure() || cookieSecure;
         ResponseCookie cookie = ResponseCookie.from("jwt", token)
                 .httpOnly(true)            
-                .secure(true)              
+                .secure(isSecure)              
                 .path("/")                 
                 .maxAge(7 * 24 * 60 * 60)  
                 .sameSite("Lax")           

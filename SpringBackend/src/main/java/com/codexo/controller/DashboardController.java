@@ -1,5 +1,7 @@
 package com.codexo.controller;
 
+import com.codexo.entity.User;
+import com.codexo.repository.UserRepository;
 import com.codexo.dto.StatsDto;
 import com.codexo.entity.Submission;
 import com.codexo.enums.SubmissionStatus;
@@ -17,21 +19,20 @@ import java.util.Objects;
 public class DashboardController {
 
     private final SubmissionRepository submissionRepository;
-    private final UserService userService;
+    private final UserRepository userRepository;
 
-    public DashboardController(SubmissionRepository submissionRepository, UserService userService) {
+    public DashboardController(SubmissionRepository submissionRepository, UserRepository userRepository) {
         this.submissionRepository = submissionRepository;
-        this.userService = userService;
+        this.userRepository = userRepository;
     }
 
     @GetMapping("/stats")
     public ResponseEntity<StatsDto> getWorkspaceStats(Authentication authentication) {
 
         String currentUsername = authentication.getName();
-        var currentUser = userService.getAllUsers().stream()
-                .filter(u -> u.getUsername().equals(currentUsername) || u.getEmail().equals(currentUsername))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("Authenticated user profile not found."));
+        User currentUser = userRepository.findByEmail(currentUsername)
+                .orElseGet(() -> userRepository.findByUsername(currentUsername)
+                        .orElseThrow(() -> new RuntimeException("Authenticated user profile not found.")));
         Long userId = currentUser.getId();
 
         List<Submission> userSubmissions = submissionRepository.findByUserId(userId);

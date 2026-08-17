@@ -16,6 +16,7 @@ import {
     IdCard, LifeBuoy, MessageSquare, AlertCircle, HelpCircle, Tag, Sliders, Gauge, ShieldCheck, ShieldBan, Book, ChevronDown, MapPin, XCircle, Briefcase
 } from "lucide-react";
 
+import ChatBot from "../../components/ChatBot/ChatBot";
 import { useCountUp } from "../../hooks/useCountUp";
 import { CODE_TABS, DEFAULT_CUSTOM_PROBLEM } from "../../utils/constants";
 import { downloadCSV } from "../../utils/csvExporter";
@@ -220,82 +221,187 @@ function AdminDashboard() {
         return () => window.removeEventListener("keydown", handleEscape);
     }, []);
 
-    const fetchTabSpecificData = async () => {
-        setLoading(true);
-        try {
-            if (activeTab === "metrics" || activeTab === "reports") {
-                const leadRes = await API.get(`/leaderboard?sortBy=${leaderboardSort}`);
-                setLeaderboard(extractArray(leadRes.data));
-                
-                const [usersRes, problemsRes, contestsRes, certsRes, supportRes, hostReqRes] = await Promise.all([
-                    API.get("/admin/users").catch(() => ({ data: [] })),
-                    API.get("/admin/problems").catch(() => ({ data: [] })),
-                    API.get("/contests").catch(() => ({ data: [] })),
-                    API.get("/certificates/admin/all").catch(() => ({ data: [] })),
-                    API.get("/support/admin/all").catch(() => ({ data: [] })),
-                    API.get("/admin/host-requests").catch(() => ({ data: [] }))
-                ]);
-                
+   const fetchTabSpecificData = async () => {
+    setLoading(true);
+
+    try {
+        if (activeTab === "metrics" || activeTab === "reports") {
+            const leadRes = await API.get(
+                `/leaderboard?sortBy=${leaderboardSort}`
+            );
+
+            setLeaderboard(extractArray(leadRes.data));
+
+            // Fetch each dataset independently.
+            // If one request fails, keep the existing state for that dataset.
+            try {
+                const usersRes = await API.get("/admin/users");
                 setUsers(extractArray(usersRes.data));
+            } catch (err) {
+                console.error("Failed to fetch users:", err);
+            }
+
+            try {
+                const problemsRes = await API.get("/admin/problems");
                 setProblems(extractArray(problemsRes.data));
+            } catch (err) {
+                console.error("Failed to fetch problems:", err);
+            }
+
+            try {
+                const contestsRes = await API.get("/contests");
                 setContests(extractArray(contestsRes.data));
+            } catch (err) {
+                console.error("Failed to fetch contests:", err);
+            }
+
+            try {
+                const certsRes = await API.get("/certificates/admin/all");
                 setCertificates(extractArray(certsRes.data));
+            } catch (err) {
+                console.error("Failed to fetch certificates:", err);
+            }
+
+            try {
+                const supportRes = await API.get("/support/admin/all");
                 setTickets(extractArray(supportRes.data));
+            } catch (err) {
+                console.error("Failed to fetch support tickets:", err);
+            }
+
+            try {
+                const hostReqRes = await API.get("/admin/host-requests");
                 setHostRequests(extractArray(hostReqRes.data));
-            } else if (activeTab === "manage" || activeTab === "testcases" || activeTab === "contests" || activeTab === "create") {
-                let fetchedProblems = [];
-                try {
-                    const adminProbRes = await API.get("/admin/problems");
-                    fetchedProblems = extractArray(adminProbRes.data);
-                } catch (e) {
-                    try {
-                        const uid = getActiveUserId();
-                        if (uid) {
-                            const probRes = await API.get(`/problems/dashboard?userId=${uid}`);
-                            fetchedProblems = extractArray(probRes.data);
-                        }
-                    } catch (err) {
-                        console.error("All problem endpoints failed", err);
-                    }
-                }
+            } catch (err) {
+                console.error("Failed to fetch host requests:", err);
+            }
+
+        } else if (
+            activeTab === "manage" ||
+            activeTab === "testcases" ||
+            activeTab === "contests" ||
+            activeTab === "create"
+        ) {
+            try {
+                // Primary endpoint
+                const adminProbRes = await API.get("/admin/problems");
+
+                const fetchedProblems = extractArray(adminProbRes.data);
+
                 setProblems(fetchedProblems);
 
-                if (activeTab === "contests") {
-                    fetchAdminContests();
-                }
-            } else if (activeTab === "users") {
-                const userRes = await API.get("/admin/users");
-                setUsers(extractArray(userRes.data));
-            } else if (activeTab === "host-requests") {
+            } catch (e) {
+                console.error("Admin problems endpoint failed:", e);
+
+                // Fallback endpoint
                 try {
-                    const reqRes = await API.get("/admin/host-requests");
-                    setHostRequests(extractArray(reqRes.data));
+                    const uid = getActiveUserId();
+
+                    if (uid) {
+                        const probRes = await API.get(
+                            `/problems/dashboard?userId=${uid}`
+                        );
+
+                        const fallbackProblems = extractArray(probRes.data);
+
+                        setProblems(fallbackProblems);
+                    }
                 } catch (err) {
-                    console.warn("Could not fetch host requests", err);
-                    setHostRequests([]);
-                }
-            } else if (activeTab === "certificates") {
-                const certRes = await API.get("/certificates/admin/all").catch(() => ({ data: [] }));
-                setCertificates(extractArray(certRes.data));
-                const courseRes = await API.get("/courses").catch(() => ({ data: [] }));
-                setCourses(extractArray(courseRes.data));
-                const attemptsRes = await API.get("/courses/admin/attempts").catch(() => ({ data: [] }));
-                setCourseAttempts(extractArray(attemptsRes.data));
-            } else if (activeTab === "support") {
-                try {
-                    const tktRes = await API.get("/support/admin/all");
-                    setTickets(extractArray(tktRes.data));
-                } catch (err) {
-                    setTickets([]);
-                    setStatusMsg({ type: "error", text: "Failed to fetch support tickets. Ensure backend routes are accessible." });
+                    console.error(
+                        "All problem endpoints failed:",
+                        err
+                    );
+
+                    // IMPORTANT:
+                    // Do NOT call setProblems([]) here.
+                    // Keep the existing problems state.
                 }
             }
-        } catch (error) {
-            console.error("Error syncing administrative dataset:", error);
-        } finally {
-            setLoading(false);
+
+            if (activeTab === "contests") {
+                fetchAdminContests();
+            }
+
+        } else if (activeTab === "users") {
+            try {
+                const userRes = await API.get("/admin/users");
+                setUsers(extractArray(userRes.data));
+            } catch (err) {
+                console.error("Failed to fetch users:", err);
+            }
+
+        } else if (activeTab === "host-requests") {
+            try {
+                const reqRes = await API.get("/admin/host-requests");
+                setHostRequests(extractArray(reqRes.data));
+            } catch (err) {
+                console.warn(
+                    "Could not fetch host requests:",
+                    err
+                );
+            }
+
+        } else if (activeTab === "certificates") {
+            try {
+                const certRes = await API.get(
+                    "/certificates/admin/all"
+                );
+                setCertificates(extractArray(certRes.data));
+            } catch (err) {
+                console.error("Failed to fetch certificates:", err);
+            }
+
+            try {
+                const courseRes = await API.get("/courses");
+                setCourses(extractArray(courseRes.data));
+            } catch (err) {
+                console.error("Failed to fetch courses:", err);
+            }
+
+            try {
+                const attemptsRes = await API.get(
+                    "/courses/admin/attempts"
+                );
+                setCourseAttempts(
+                    extractArray(attemptsRes.data)
+                );
+            } catch (err) {
+                console.error(
+                    "Failed to fetch course attempts:",
+                    err
+                );
+            }
+
+        } else if (activeTab === "support") {
+            try {
+                const tktRes = await API.get(
+                    "/support/admin/all"
+                );
+
+                setTickets(extractArray(tktRes.data));
+
+            } catch (err) {
+                console.error(
+                    "Failed to fetch support tickets:",
+                    err
+                );
+
+                setStatusMsg({
+                    type: "error",
+                    text: "Failed to fetch support tickets. Ensure backend routes are accessible."
+                });
+            }
         }
-    };
+
+    } catch (error) {
+        console.error(
+            "Error syncing administrative dataset:",
+            error
+        );
+    } finally {
+        setLoading(false);
+    }
+};
 
     const fetchAdminContests = async () => {
         try {
@@ -5409,6 +5515,9 @@ function AdminDashboard() {
                     </div>
                 </div>
             )}
+            
+            <ChatBot />
+            
         </div>
     );
 }

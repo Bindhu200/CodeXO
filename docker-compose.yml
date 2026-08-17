@@ -9,7 +9,6 @@ services:
     container_name: codexo-sandbox
     restart: unless-stopped
     
-    # 🔴 CRITICAL SECURITY LIMITS (Audit Finding C-3) 🔴
     network_mode: none                 # NO INTERNET: Prevents downloading malware or DDOSing others
     pids_limit: 64                     # NO FORK BOMBS: Limits number of processes the code can spawn
     mem_limit: 1024m                   # NO OOM CRASHES: Limits total container RAM
@@ -22,7 +21,6 @@ services:
     tmpfs:
       - /tmp                           # Compilers need a writable /tmp to function
       - /home/sandboxuser              # Needed for some Node/Python temp operations
-      
+
     volumes:
-      # Shares the host's /tmp/codexo_submissions with the container so the Java backend can pass files to it
-      - /tmp/codexo_submissions:/tmp/codexo_submissions
+      - /codexo_submissions:/codexo_submissions

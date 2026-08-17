@@ -29,7 +29,11 @@ public class FileStorageManager {
 
                     PosixFilePermission.GROUP_READ,
                     PosixFilePermission.GROUP_WRITE,
-                    PosixFilePermission.GROUP_EXECUTE
+                    PosixFilePermission.GROUP_EXECUTE,
+
+                    PosixFilePermission.OTHERS_READ,
+                    PosixFilePermission.OTHERS_WRITE,
+                    PosixFilePermission.OTHERS_EXECUTE
             );
 
     private static final Set<PosixFilePermission> FILE_PERMISSIONS =
@@ -38,11 +42,14 @@ public class FileStorageManager {
                     PosixFilePermission.OWNER_WRITE,
 
                     PosixFilePermission.GROUP_READ,
-                    PosixFilePermission.GROUP_WRITE
+                    PosixFilePermission.GROUP_WRITE,
+
+                    PosixFilePermission.OTHERS_READ,
+                    PosixFilePermission.OTHERS_WRITE
             );
 
     private final Path rootLocation =
-            Paths.get("/tmp/codexo_submissions")
+            Paths.get("/codexo_submissions")
                     .toAbsolutePath()
                     .normalize();
 
@@ -65,6 +72,8 @@ public class FileStorageManager {
                         "Sandbox root is not writable: " + rootLocation
                 );
             }
+
+            applyDirectoryPermissions(rootLocation);
 
         } catch (IOException exception) {
             throw new IllegalStateException(

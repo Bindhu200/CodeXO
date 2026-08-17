@@ -21,7 +21,8 @@ import java.util.stream.Collectors;
 public class CodeExecutionServiceImpl implements CodeExecutionService {
 
     private static final String SANDBOX_CONTAINER = "codexo-sandbox";
-    private static final String SANDBOX_ROOT = "/tmp/codexo_submissions";
+
+    private static final String SANDBOX_ROOT = "/codexo_submissions";
 
     private static final long COMPILATION_TIMEOUT_SECONDS = 20L;
     private static final long HOST_WATCHDOG_GRACE_MILLIS = 3000L;
